@@ -32,11 +32,16 @@ for who in sender school market pharmacy transport dataplug powerhub hospital; d
   stellar tx new change-trust --source "$P-$who" --line "$ASSET" $NET >/dev/null 2>&1 || true
 done
 
-say "3/6  Sender borrows 400 test USDC from Blend (8,000 testnet XLM as collateral)"
-stellar contract invoke --id "$POOL" --source "$P-sender" $NET -- submit \
-  --from "$(addr sender)" --spender "$(addr sender)" --to "$(addr sender)" \
-  --requests "[{\"request_type\":2,\"address\":\"$XLM\",\"amount\":\"$((8000 * USD))\"},{\"request_type\":4,\"address\":\"$TOKEN\",\"amount\":\"$((400 * USD))\"}]" >/dev/null
-echo "  sender USDC: $(stellar contract invoke --id "$TOKEN" --source "$P-sender" $NET -- balance --id "$(addr sender)")"
+say "3/6  Sender gets 400 test USDC from Blend (8,000 testnet XLM as collateral)"
+usdc_bal() { stellar contract invoke --id "$TOKEN" --source "$P-sender" $NET -- balance --id "$(addr sender)" | tr -d '"'; }
+if [ "$(usdc_bal)" -ge $((390 * USD)) ]; then
+  echo "  already has test USDC, skipping the borrow"
+else
+  stellar contract invoke --id "$POOL" --source "$P-sender" $NET -- submit \
+    --from "$(addr sender)" --spender "$(addr sender)" --to "$(addr sender)" \
+    --requests "[{\"request_type\":2,\"address\":\"$XLM\",\"amount\":\"$((8000 * USD))\"},{\"request_type\":4,\"address\":\"$TOKEN\",\"amount\":\"$((400 * USD))\"}]" >/dev/null
+fi
+echo "  sender USDC: $(usdc_bal)"
 
 say "4/6  Build + deploy the vault (growing enabled)"
 stellar contract build >/dev/null
@@ -46,7 +51,7 @@ VAULT=$(stellar contract deploy --wasm "$WASM" --source "$P-sender" $NET -- \
   --sender "$(addr sender)" --beneficiary "$MUM" --token "$TOKEN" \
   --daily_limit $((10 * USD)) \
   --guardians "[\"$(addr tunde)\",\"$(addr ngozi)\",\"$(addr chidi)\"]" --threshold 2 \
-  --yield_pool "$POOL")
+  --yield_pool "\"$POOL\"")   # Option<Address>: the CLI wants a JSON string
 echo "  vault: $VAULT"
 inv() { stellar contract invoke --id "$VAULT" --source "$P-sender" $NET -- "$@" >/dev/null; }
 
