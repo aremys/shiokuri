@@ -10,6 +10,7 @@ import { walletAddress } from "../lib/wallet";
 import { ngn } from "../lib/format";
 import { Button, Group, Row, cn, haptic } from "../components/ui";
 import { Seal } from "../components/Seal";
+import { WalletReady } from "../components/WalletReady";
 
 const STEPS = ["You", "Who receives", "Rules", "Family", "Create"];
 const inDays = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
@@ -191,6 +192,7 @@ export function StartVault({ onClose }: { onClose: () => void }) {
                     </Button>
                   )}
                 </Field>
+                {me.address && <WalletReady key={me.address} />}
               </>
             )}
 

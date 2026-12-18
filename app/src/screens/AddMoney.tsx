@@ -9,6 +9,8 @@ import { ngn, usd } from "../lib/format";
 import { label, NAMES } from "../lib/people";
 import { Button, cn, haptic } from "../components/ui";
 import { Seal, type SealKind } from "../components/Seal";
+import { WalletReady } from "../components/WalletReady";
+import { usdcContract } from "../lib/create";
 
 const AMOUNTS = [50, 100, 200];
 
@@ -101,6 +103,7 @@ export function AddMoneyForm({ s, start, busy, onSubmit }: { s: VaultState; star
           )}
         </div>
       </div>
+      {isLive && s.token === usdcContract() && <WalletReady onReady={(w) => setBalance(w.usdc)} />}
       {tooMuch && <p className="mt-2 px-1 text-[13px] text-shu">That's more than your wallet holds.</p>}
 
       <Button className="mt-5 w-full" loading={busy} disabled={!(value > 0) || tooMuch} onClick={() => onSubmit(target, value, part.name)}>
