@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-jp: "Noto Serif JP", serif;
+  --color-ink: #141414;
+  --color-ink-2: #23211f;
+  --color-washi: #f6f3ee;
+  --color-paper: #fffdf9;
+  --color-line: #e8e2d9;
+  --color-muted: #7a736a;
+  --color-shu: #e5482f; /* vermilion */
+  --color-shu-soft: #fdeae6;
+  --color-matcha: #2f8a57;
+  --color-matcha-soft: #e4f3ea;
+  --color-kin: #c9a24a; /* gold */
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-washi text-ink font-sans antialiased;
+}
+
+/* Seigaiha wave pattern for the hero card */
+.seigaiha {
+  background-color: var(--color-ink);
+  background-image: radial-gradient(circle at 100% 150%, transparent 24%, rgba(255,255,255,.045) 24%, rgba(255,255,255,.045) 28%, transparent 28%, transparent 36%, rgba(255,255,255,.045) 36%, rgba(255,255,255,.045) 40%, transparent 40%, transparent),
+    radial-gradient(circle at 0 150%, transparent 24%, rgba(255,255,255,.045) 24%, rgba(255,255,255,.045) 28%, transparent 28%, transparent 36%, rgba(255,255,255,.045) 36%, rgba(255,255,255,.045) 40%, transparent 40%, transparent),
+    radial-gradient(circle at 50% 100%, rgba(255,255,255,.045) 10%, transparent 10%, transparent 23%, rgba(255,255,255,.045) 23%, rgba(255,255,255,.045) 30%, transparent 30%, transparent 43%, rgba(255,255,255,.045) 43%, rgba(255,255,255,.045) 50%, transparent 50%, transparent 63%, rgba(255,255,255,.045) 63%, rgba(255,255,255,.045) 71%, transparent 71%);
+  background-size: 48px 24px;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.shimmer::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.25), transparent);
+  animation: shimmer 2.4s infinite;
+}

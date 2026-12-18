@@ -1,0 +1,148 @@
+# Shiokuri 仕送り — money home, with rules
+
+**仕送り (shiokuri)** is Japanese for money sent home to support family. Shiokuri lets the person sending it attach rules to the money, and a Soroban contract on Stellar enforces them.
+
+> Built for **Stellar Hacks: Full Orbit** (Dec 2026).
+
+![Shiokuri](docs/screenshots/desktop.png)
+
+| Over the limit | Wrong school wallet | Agent on a leash | 2-of-3 release |
+|---|---|---|---|
+| ![](docs/screenshots/blocked-daily-limit.png) | ![](docs/screenshots/blocked-recipient-locked.png) | ![](docs/screenshots/agent.png) | ![](docs/screenshots/emergency-released.png) |
+
+## The problem
+
+Nigeria receives about $20B a year in remittances. Money lands with no rules and no visibility: school fees get spent on other things, nobody can tell where the money went, and the person abroad has to choose between sending money and trusting blindly, or not sending at all.
+
+## What Shiokuri does
+
+The sender (say, Auntie Ngozi in London) funds a family **vault** and sets the rules. Mum in Lagos spends from it on her phone.
+
+| Rule | How the vault enforces it |
+|---|---|
+| 🍲 **Daily allowance** | `spend` fails with `DailyLimitExceeded` past the daily cap; it resets each day |
+| 🎓 **Locked pots** | `pay_pot` fails with `RecipientLocked` unless the recipient is the pot's locked recipient (the school's wallet) |
+| 🚨 **Emergency fund** | Released only when **2 of 3** guardians call `approve_emergency` |
+| 🤖 **Agent on a leash** | `agent_pay` works only to allow-listed merchants and under the agent's own daily cap. Mum or the sender can `revoke_agent` instantly |
+
+**Who it's for:** diaspora families who already send money home every month, and the people at home who receive it. It doesn't ask them to learn crypto: amounts show in naira, and Mum's wallet can be a passkey.
+
+## Quick look (no wallet needed)
+
+```bash
+cd app && npm install && npm run dev
+```
+
+Open http://localhost:5173. With no vault configured the app runs in **demo mode**: an in-browser copy of the vault with the same rules, same order of checks and same error codes as the contract (`app/src/lib/demoVault.ts`). The panel on the right walks through five ways to try to break it.
+
+## How to run on Stellar testnet
+
+Requirements: [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 30.x, Rust with `rustup target add wasm32v1-none`, Node 22.12+.
+
+```bash
+./scripts/deploy.sh            # accounts, test USDC, vault, rules, funding, .env files
+cd app && npm install && npm run dev      # app now talks to the live vault
+cd agent && npm install && npm run demo   # agent pays bills through x402 merchants
+```
+
+`deploy.sh` creates funded testnet accounts (prefixed `shk-`), issues a **test USDC asset** (our own issuer, not Circle's), deploys the vault with its constructor, adds the school pot, gives the agent its leash (₦7,500 / $5 a day, DataPlug and PowerHub only), funds the vault ($100 allowance, $300 school, $200 emergency), and writes `app/.env.local` and `agent/.env`.
+
+To sign in the app as Mum, the sender or a guardian, import that test key into Varial: `stellar keys secret shk-mum`.
+
+### Try the rules from the CLI
+
+```bash
+V=$(grep VITE_VAULT_ID app/.env.local | cut -d= -f2)
+# Over the daily cap → Error(Contract, #3) DailyLimitExceeded
+stellar contract invoke --id $V --source shk-mum --network testnet -- spend --to $(stellar keys address shk-market) --amount 120000000
+# School fees to the wrong wallet → Error(Contract, #5) RecipientLocked
+stellar contract invoke --id $V --source shk-mum --network testnet -- pay_pot --name school --to $(stellar keys address shk-market) --amount 10000000
+# The right school → succeeds
+stellar contract invoke --id $V --source shk-mum --network testnet -- pay_pot --name school --to $(stellar keys address shk-school) --amount 10000000
+```
+
+Blocked calls fail in simulation, so no transaction is submitted and no money moves.
+
+## On-chain proof
+
+_Fill in after running `deploy.sh`:_
+
+| What | ID / hash |
+|---|---|
+| Vault contract | `C…` |
+| Test USDC token | `C…` |
+| Funding tx | `…` |
+| School fee payment tx | `…` |
+| Agent payment tx | `…` |
+| Emergency release tx | `…` |
+
+## Architecture
+
+```
+contracts/shiokuri_vault   Soroban contract (Rust, soroban-sdk 30) + 12 unit tests
+app/                       React + Vite + Tailwind, mobile-first
+  src/lib/demoVault.ts     same rules in the browser (demo mode)
+  src/lib/liveVault.ts     testnet client: simulate → sign → send
+  src/lib/passkey.ts       Mum's passkey smart account (Smart Account Kit)
+  src/lib/wallet.ts        Varial & other wallets (Stellar Wallets Kit)
+agent/                     the bill-paying agent and x402 merchants
+scripts/deploy.sh          one-command testnet setup
+```
+
+### The agent and x402
+
+Merchants speak x402: a request without payment gets **HTTP 402** with what to pay and to whom. The agent then pays and retries with proof, and the merchant checks the proof on-chain before delivering.
+
+The twist is **who pays**. In plain x402 the agent pays from its own wallet, so any limit lives in the agent's code. In Shiokuri the agent asks the **vault** to pay (`agent_pay`). The vault checks the allow-list and the daily cap, so even a compromised or buggy agent can't overspend. The merchant only accepts an `agent_paid` event emitted by the vault contract. Because of this, the payment scheme is a Shiokuri-specific `shiokuri-vault` scheme rather than the standard x402 facilitator flow.
+
+## What's real and what isn't (honest status)
+
+| Part | Status |
+|---|---|
+| Vault contract: allowance, pots, guardians, agent leash, events | ✅ Done, 12 tests (`cargo test`) |
+| App: all screens, demo mode | ✅ Done |
+| App live mode (read state, spend, pay pot, emergency, rules) | ✅ Written against the contract spec, not yet run end-to-end on testnet |
+| Agent + x402-style merchants | ✅ Written; the 402 flow is tested locally, on-chain settlement needs testnet |
+| Passkey login for Mum | 🟡 Wired with Smart Account Kit; needs the kit's testnet IDs in `.env` and `MUM_ADDRESS` set to the smart account |
+| Naira rate | 🟡 Fixed demo rate (`VITE_NGN_RATE`); a Reflector oracle feed is planned |
+| Funding from other chains (Circle CCTP) | ⏳ Roadmap |
+| Yield on idle money (Blend) | ⏳ Roadmap |
+| USDC | 🟡 Test asset issued by the deploy script; point `TOKEN` at Circle's testnet USDC to use the real one |
+
+## Contract API
+
+| Function | Who signs | What it does |
+|---|---|---|
+| `__constructor(sender, beneficiary, token, daily_limit, guardians, threshold)` | deployer | creates the vault |
+| `fund(from, target, amount)` | anyone | adds money to `Allowance`, `Emergency` or `Pot(name)` |
+| `add_pot(name, recipient)` | sender | creates a pot locked to one recipient |
+| `set_daily_limit`, `set_agent`, `reclaim` | sender | change rules / take unspent allowance back |
+| `spend(to, amount)` | beneficiary | spend within the daily allowance |
+| `pay_pot(name, to, amount)` | beneficiary | pay from a pot, only to its recipient |
+| `agent_pay(merchant, amount)` | agent | pay an allow-listed merchant within the agent's cap |
+| `revoke_agent(by)` | sender or beneficiary | cut the agent off |
+| `request_emergency(to, amount)` / `approve_emergency(guardian)` | beneficiary / guardians | M-of-N release |
+| `state()` | — | everything the app needs in one read |
+
+Errors are typed (`DailyLimitExceeded = 3`, `RecipientLocked = 5`, `AgentLimitExceeded = 8`, …) so the app can tell the user exactly why something was refused.
+
+## Tests
+
+```bash
+cargo test     # 12 tests: limits, day reset, locked pots, agent leash, revoke, 2-of-3 release, auth
+```
+
+## Security notes
+
+- Every action is a plain `require_auth`, so any Stellar address works as beneficiary, guardian or agent, including passkey smart accounts.
+- Per-day spending is kept in temporary storage keyed by (address, day), so it expires on its own.
+- Smart Account Kit is unaudited (its own README says so). Keep this on testnet or at small value.
+- This contract has not been audited.
+
+## Roadmap
+
+Circle CCTP funding from other chains · Blend yield on idle money · Reflector naira rate · more pots (rent, hospital) · SMS/WhatsApp notifications to the sender.
+
+## License
+
+MIT

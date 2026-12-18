@@ -1,0 +1,61 @@
+import { useCallback, useEffect, useState } from "react";
+import { vault } from "./vault";
+import { VaultError, type Activity, type VaultState } from "./types";
+
+export type Outcome =
+  | { ok: true; title: string; sub?: string; hash?: string }
+  | { ok: false; title: string; code?: number; error: string; human: string };
+
+const seed: Activity[] = [
+  { id: "s1", at: Date.now() - 1000 * 60 * 60 * 5, kind: "fund", title: "Auntie Ngozi sent money home", amount: 600, ok: true, note: "Split into allowance, school pot and emergency fund" },
+];
+
+export function useVault() {
+  const [state, setState] = useState<VaultState | null>(null);
+  const [activity, setActivity] = useState<Activity[]>(seed);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+
+  const refresh = useCallback(async () => setState(await vault.state()), []);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  /** Run a vault call, log it, and show a clear approved/blocked result. */
+  const run = useCallback(
+    async (
+      key: string,
+      meta: { kind: Activity["kind"]; title: string; amount?: number; okTitle: string; okSub?: string; quiet?: boolean },
+      fn: () => Promise<{ hash?: string }>,
+    ): Promise<boolean> => {
+      setBusy(key);
+      try {
+        const { hash } = await fn();
+        setActivity((a) => [{ id: crypto.randomUUID(), at: Date.now(), kind: meta.kind, title: meta.title, amount: meta.amount, ok: true, hash }, ...a]);
+        if (!meta.quiet) setOutcome({ ok: true, title: meta.okTitle, sub: meta.okSub, hash });
+        return true;
+      } catch (e) {
+        const err = e instanceof VaultError ? e : null;
+        setActivity((a) => [
+          { id: crypto.randomUUID(), at: Date.now(), kind: "blocked", title: meta.title, amount: meta.amount, ok: false, note: err ? err.name : String(e) },
+          ...a,
+        ]);
+        if (!meta.quiet)
+          setOutcome({
+            ok: false,
+            title: "Blocked by the vault",
+            code: err?.code,
+            error: err?.name ?? "Error",
+            human: err?.message ?? String((e as Error)?.message ?? e),
+          });
+        return false;
+      } finally {
+        setBusy(null);
+        await refresh();
+      }
+    },
+    [refresh],
+  );
+
+  return { state, activity, busy, outcome, setOutcome, run, refresh };
+}

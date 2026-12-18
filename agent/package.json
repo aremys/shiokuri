@@ -1,0 +1,19 @@
+{
+  "name": "shiokuri-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "tsx --env-file=.env src/demo.ts",
+    "agent": "tsx --env-file=.env src/agent.ts",
+    "merchant": "tsx --env-file=.env src/merchant.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}
