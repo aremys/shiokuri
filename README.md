@@ -102,7 +102,7 @@ Blocked calls fail in simulation, so no transaction is submitted and no money mo
 
 ## On-chain proof (Stellar testnet)
 
-Deployed and exercised on testnet on 18 Dec 2026.
+Deployed and exercised on testnet on 18 Dec 2026. The first vault and the grow vault run the earlier contract; the safety-rules vault runs the current one.
 
 | What | ID / hash |
 |---|---|
@@ -121,7 +121,24 @@ Deployed and exercised on testnet on 18 Dec 2026.
 | 🌱 Mum chooses to grow the $300 school pot (lent to Blend) | [`da7881a7…dccfc`](https://stellar.expert/explorer/testnet/tx/da7881a7918ceb5a974c9daa611ea1d6239863058db80ff75e78cc50ebfdccfc) |
 | 🌱 Mum stops: Blend returns 300.00034 USDC, interest 0.00034 → allowance (3m35s ≈ 16.6%/yr, testnet rate) | [`024157dc…43548`](https://stellar.expert/explorer/testnet/tx/024157dc8d449a0c4fdd5b4a5d9226bba6c5261de511d71dbecdf28bc2043548) |
 
-Refused by the contract (simulation fails, so nothing is submitted and no money moves):
+**Safety rules, on the current contract** (vault [`CD5FCFAY…YS43A`](https://stellar.expert/explorer/testnet/contract/CD5FCFAYSZVXWPYQ2Q7ZX3EW2C52KAI54WCC6O5EC5J4SKGX7MMYS43A), deployed 18 Dec 2026, run with `./scripts/prove-rules.sh`):
+
+| What | Result |
+|---|---|
+| ✅ Mum pays the market $3 with the note "rice and pepper" (kept in the on-chain record) | [`5905954c…9c34c`](https://stellar.expert/explorer/testnet/tx/5905954ce0a1da98c87810b0f48c611d48a0bb5e942e3af7289cef51cff9c34c) |
+| ⛔ A note longer than 64 bytes | `Error(Contract, #25)` NoteTooLong |
+| ✅ Sender proposes a new account for the school pot | [`ffdd571b…0b324`](https://stellar.expert/explorer/testnet/tx/ffdd571b04cba6fcd9d641b5ee828f7fa9fa8c92c367c6b753fe846e9a60b324) |
+| ⛔ Sender approves their own proposal | `Error(Contract, #10)` AlreadyApproved |
+| ⛔ Applying it with no second approval | `Error(Contract, #22)` ChangeNotReady |
+| ✅ Uncle Tunde approves; the 48-hour wait starts | [`dd984cae…8d69c`](https://stellar.expert/explorer/testnet/tx/dd984caecd86a6f9e0ae8ce8e0356a868dc24c3f441c9ac7bcac711c9038d69c) |
+| ⛔ Applying it before 48 hours | `Error(Contract, #22)` ChangeNotReady |
+| ✅ Chidi cancels it; the school's account is unchanged | [`ffca40fc…1f158`](https://stellar.expert/explorer/testnet/tx/ffca40fc36468b19363c3f5d4301391f66c6823c17902527a90f98167961f158) |
+| ✅ Proposed again and approved, left counting down | [`8a39b21d…63f84`](https://stellar.expert/explorer/testnet/tx/8a39b21d05089e3130791685734a4ff0ef838ade9c6c6ecddedb027c66d63f84), [`d4705978…d2852`](https://stellar.expert/explorer/testnet/tx/d47059789ac80adddb912fee292aa914cd3a7fe24b0cf2d08d8a965e414d2852) |
+| ✅ Mum asks for $50 for the hospital; Tunde approves | [`9db11ef7…467ba`](https://stellar.expert/explorer/testnet/tx/9db11ef752200fe112dfce7b0ee30284c057c36b651ac04214b356b5605467ba), [`5c657b81…a317b`](https://stellar.expert/explorer/testnet/tx/5c657b81bd98b92dba13054f5e05ee0bccbadaa4fb760ef7687e73b39d3a317b) |
+| ✅ The request is swapped for $190 to a market wallet (Tunde's approval is cleared) | [`fa06c09e…4ee61`](https://stellar.expert/explorer/testnet/tx/fa06c09e698b4f0a777485bfa5cc5607ef932a71a94ed59dab0ae7ac3f44ee61) |
+| ⛔ Auntie Ngozi's approval of the hospital request lands on the swapped one | `Error(Contract, #24)` RequestChanged |
+
+Refused by the first vault (simulation fails, so nothing is submitted and no money moves):
 
 | Attempt | Result |
 |---|---|
@@ -184,7 +201,7 @@ The twist is **who pays**. In plain x402 the agent pays from its own wallet, so 
 | Naira rate | 🟡 Fixed demo rate (`VITE_NGN_RATE`); a Reflector oracle feed is planned |
 | Funding from other chains (Circle CCTP) | ⏳ Roadmap |
 | Opt-in yield on pots (Blend) | ✅ Contract + 5 tests against Blend's real pool code; app option with risk sheet; ✅ run on testnet against Blend's v2.1 pool, hashes above |
-| Changing a locked account, payment record, request binding | ✅ Contract + 7 tests; app screens; `./scripts/prove-rules.sh` runs them on testnet (vaults deployed before Dec 18 run the earlier contract) |
+| Changing a locked account, payment record, request binding | ✅ Contract + 7 tests; app screens; ✅ run on testnet, hashes above |
 | USDC | 🟡 Test asset issued by the deploy script; point `TOKEN` at Circle's testnet USDC to use the real one |
 
 ## Grow while it waits (opt-in yield via Blend)
