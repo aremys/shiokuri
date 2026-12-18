@@ -63,18 +63,49 @@ stellar contract invoke --id $V --source shk-mum --network testnet -- pay_pot --
 
 Blocked calls fail in simulation, so no transaction is submitted and no money moves.
 
-## On-chain proof
+## On-chain proof (Stellar testnet)
 
-_Fill in after running `deploy.sh`:_
+Deployed and exercised on testnet on 18 Dec 2026.
 
 | What | ID / hash |
 |---|---|
-| Vault contract | `C…` |
-| Test USDC token | `C…` |
-| Funding tx | `…` |
-| School fee payment tx | `…` |
-| Agent payment tx | `…` |
-| Emergency release tx | `…` |
+| Vault contract | [`CACZWNJWNFIDJEDJJMCCTM2XP574ICC5Y7GOPYUROI2GVDRPBDNZQBWA`](https://stellar.expert/explorer/testnet/contract/CACZWNJWNFIDJEDJJMCCTM2XP574ICC5Y7GOPYUROI2GVDRPBDNZQBWA) |
+| Test USDC token | [`CC23RGZSA2MARBZ7FJICVZ4TLLUP2VDVL6ZRPNHS2MH3ZK5GBJBXOUXN`](https://stellar.expert/explorer/testnet/contract/CC23RGZSA2MARBZ7FJICVZ4TLLUP2VDVL6ZRPNHS2MH3ZK5GBJBXOUXN) |
+| Setup: constructor, school pot, agent leash, 3 fundings | see the vault's [history](https://stellar.expert/explorer/testnet/contract/CACZWNJWNFIDJEDJJMCCTM2XP574ICC5Y7GOPYUROI2GVDRPBDNZQBWA) |
+| ✅ School fees paid to the school wallet | [`b71cf9af…f02a9`](https://stellar.expert/explorer/testnet/tx/b71cf9afac7dc5659797abdec47f31454481bea2c228fe24b7d952f6832f02a9) |
+| ✅ Agent paid DataPlug over x402 | [`5ebc68ac…130f0`](https://stellar.expert/explorer/testnet/tx/5ebc68ac5921aabdab471617ac75e15c9c22e1f63a8bcf6741a16f49768130f0) |
+| ✅ Agent paid PowerHub over x402 | [`1230ab2f…4fca1`](https://stellar.expert/explorer/testnet/tx/1230ab2f2e25b8be3568de2cddbe87e0b01109e9058806abfe20e3615e54fca1) |
+
+Refused by the contract (simulation fails, so nothing is submitted and no money moves):
+
+| Attempt | Result |
+|---|---|
+| Mum spends $12 against a $10 daily limit | `Error(Contract, #3)` DailyLimitExceeded |
+| School fees sent to a market wallet | `Error(Contract, #5)` RecipientLocked |
+| Agent's 3rd bill ($4 used + $2 > $5 cap) | `Error(Contract, #8)` AgentLimitExceeded |
+| Agent pays a merchant not on its list | `Error(Contract, #7)` MerchantNotAllowed |
+
+Agent run (`npm run demo`):
+
+```
+→ GET http://localhost:4021/buy/data  (Data bundle)
+← 402 Payment Required · 2 USDC to GBEPA5…
+  ✓ vault.agent_pay confirmed · …/tx/5ebc68ac5921aabdab471617ac75e15c9c22e1f63a8bcf6741a16f49768130f0
+← 200 OK · 10GB data bundle
+
+→ GET http://localhost:4022/buy/power  (Electricity token)
+← 402 Payment Required · 2 USDC to GCA5Y6…
+  ✓ vault.agent_pay confirmed · …/tx/1230ab2f2e25b8be3568de2cddbe87e0b01109e9058806abfe20e3615e54fca1
+← 200 OK · Prepaid electricity token
+
+→ GET http://localhost:4021/buy/data  (Extra data bundle)
+← 402 Payment Required · 2 USDC to GBEPA5…
+  ✕ vault refused: AgentLimitExceeded (daily cap reached) — no money moved
+
+→ GET http://localhost:4023/buy/data  (Rogue merchant)
+← 402 Payment Required · 2 USDC to GCPEKN…
+  ✕ vault refused: MerchantNotAllowed — no money moved
+```
 
 ## Architecture
 
@@ -101,8 +132,9 @@ The twist is **who pays**. In plain x402 the agent pays from its own wallet, so 
 |---|---|
 | Vault contract: allowance, pots, guardians, agent leash, events | ✅ Done, 12 tests (`cargo test`) |
 | App: all screens, demo mode | ✅ Done |
-| App live mode (read state, spend, pay pot, emergency, rules) | ✅ Written against the contract spec, not yet run end-to-end on testnet |
-| Agent + x402-style merchants | ✅ Written; the 402 flow is tested locally, on-chain settlement needs testnet |
+| Contract on testnet: deploy, rules, pot payment, blocked calls | ✅ Run on testnet, hashes above |
+| App live mode (read state, spend, pay pot, emergency, rules) | 🟡 Written against the contract spec; wallet signing in the browser not yet tested on testnet |
+| Agent + x402-style merchants | ✅ Run on testnet: 2 bills paid and verified on-chain, 2 refused |
 | Passkey login for Mum | 🟡 Wired with Smart Account Kit; needs the kit's testnet IDs in `.env` and `MUM_ADDRESS` set to the smart account |
 | Naira rate | 🟡 Fixed demo rate (`VITE_NGN_RATE`); a Reflector oracle feed is planned |
 | Funding from other chains (Circle CCTP) | ⏳ Roadmap |
