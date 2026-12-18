@@ -75,7 +75,14 @@ export class LiveVault implements VaultApi {
       name: String(name),
       recipient: p.recipient,
       balance: fromUnits(p.balance),
+      due: Number(p.due ?? 0),
+      supplied: fromUnits(p.supplied ?? 0),
     }));
+    const growthEntries: [string, Raw][] = Array.isArray(s.growth)
+      ? s.growth
+      : s.growth instanceof Map
+        ? [...s.growth.entries()]
+        : Object.entries(s.growth ?? {});
     const agent = s.agent[0];
     const req = s.request[0];
     return {
@@ -93,6 +100,8 @@ export class LiveVault implements VaultApi {
         : null,
       agentSpentToday: fromUnits(s.agent_spent_today),
       request: req ? { to: req.to, amount: fromUnits(req.amount), approvals: req.approvals } : null,
+      yieldPool: s.yield_pool?.[0] ?? null,
+      growth: Object.fromEntries(growthEntries.map(([n, v]) => [String(n), fromUnits(v)])),
     };
   }
 
@@ -135,6 +144,14 @@ export class LiveVault implements VaultApi {
     return this.send("mum", (c) =>
       c.request_emergency({ to: addressOf(to), amount: toUnits(amount) }),
     );
+  }
+
+  growPot(name: string) {
+    return this.send("mum", (c) => c.grow_pot({ name }));
+  }
+
+  stopGrowing(name: string) {
+    return this.send("mum", (c) => c.stop_growing({ name }));
   }
 
   approveEmergency(guardian: string) {

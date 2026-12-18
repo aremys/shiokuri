@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { vault } from "./vault";
+import { isLive } from "./config";
 import { VaultError, type Activity, type VaultState } from "./types";
 
 export type Outcome =
@@ -28,6 +29,13 @@ export function useVault() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+  // While a pot is growing, keep its earnings fresh (demo: every second; live: every 15s).
+  const growing = !!state?.pots.some((p) => p.supplied > 0);
+  useEffect(() => {
+    if (!growing) return;
+    const id = setInterval(refresh, isLive ? 15000 : 1000);
+    return () => clearInterval(id);
+  }, [growing, refresh]);
 
   /** Run a vault call, log it, and show a clear approved/blocked result. */
   const run = useCallback(

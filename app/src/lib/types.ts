@@ -6,6 +6,10 @@ export interface Pot {
   name: string;
   recipient: string;
   balance: number;
+  /** When the money is needed, unix seconds (0 = no date). */
+  due: number;
+  /** Principal currently lent to Blend (0 = not growing). */
+  supplied: number;
 }
 
 export interface AgentLeash {
@@ -33,6 +37,10 @@ export interface VaultState {
   agent: AgentLeash | null;
   agentSpentToday: number;
   request: EmergencyRequest | null;
+  /** Blend pool the vault may lend to, if growing is available. */
+  yieldPool: string | null;
+  /** Interest earned so far by each growing pot. */
+  growth: Record<string, number>;
 }
 
 /** Contract error codes, same numbers as `enum Error` in the vault. */
@@ -51,6 +59,11 @@ export const ERRORS: Record<number, { name: string; human: string }> = {
   12: { name: "BadThreshold", human: "Approval threshold is invalid." },
   13: { name: "NotAuthorized", human: "You're not allowed to do that." },
   14: { name: "PotExists", human: "A pot with that name already exists." },
+  15: { name: "NoYieldPool", human: "Growing isn't available for this vault." },
+  16: { name: "TooCloseToDue", human: "Too close to the due date to start growing." },
+  17: { name: "NothingToGrow", human: "There's no idle money in this pot to grow." },
+  18: { name: "NotGrowing", human: "This pot isn't growing." },
+  19: { name: "NotUnlockableYet", human: "It comes home automatically 7 days before it's due." },
 };
 
 export class VaultError extends Error {
@@ -69,7 +82,7 @@ export interface TxResult {
 export type Activity = {
   id: string;
   at: number;
-  kind: "spend" | "pot" | "agent" | "fund" | "sos" | "blocked" | "revoke";
+  kind: "spend" | "pot" | "agent" | "fund" | "sos" | "blocked" | "revoke" | "grow";
   title: string;
   amount?: number;
   ok: boolean;
@@ -88,4 +101,6 @@ export interface VaultApi {
   setDailyLimit(limit: number): Promise<TxResult>;
   requestEmergency(to: string, amount: number): Promise<TxResult>;
   approveEmergency(guardian: string): Promise<TxResult>;
+  growPot(name: string): Promise<TxResult>;
+  stopGrowing(name: string): Promise<TxResult>;
 }

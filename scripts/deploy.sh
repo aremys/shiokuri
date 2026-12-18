@@ -56,7 +56,7 @@ echo "  vault: $VAULT"
 inv() { stellar contract invoke --id "$VAULT" --source "$P-sender" $NET -- "$@" >/dev/null; }
 
 say "5/7  Rules: school pot + agent leash"
-inv add_pot --name school --recipient "$(addr school)"
+inv add_pot --name school --recipient "$(addr school)" --due $(( $(date +%s) + 90 * 86400 ))
 inv set_agent --agent "$(addr agent)" --daily_limit $((5 * USD)) \
   --merchants "[\"$(addr dataplug)\",\"$(addr powerhub)\"]"
 

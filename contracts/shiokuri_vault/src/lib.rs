@@ -1,4 +1,6 @@
 #![no_std]
+// The constructor takes the whole family setup in one call (8 arguments).
+#![allow(clippy::too_many_arguments)]
 //! Shiokuri (仕送り) vault — money sent home, with rules attached.
 //!
 //! One vault per family. The *sender* (the relative abroad) funds it and sets
@@ -11,16 +13,33 @@
 //! * **Agent leash** — an AI agent may pay bills, but only to allow-listed
 //!   merchants and under its own daily cap. The sender or beneficiary can
 //!   revoke it at any time.
+//! * **Grow while it waits (opt-in)** — the beneficiary may choose to lend a
+//!   pot's money to a Blend pool until a week before it is due. Interest goes
+//!   to the allowance. Off by default: lending carries risk and the yield is
+//!   variable, so the app warns before she turns it on.
 //!
 //! Any Stellar address works as beneficiary, guardian or agent, including
 //! passkey smart accounts (C-addresses), because every check is `require_auth`.
 
 use soroban_sdk::{
+    auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
-    Address, Env, Map, Symbol, Vec,
+    vec, Address, Env, IntoVal, Map, Symbol, Vec,
 };
 
+/// Client for Blend v2 lending pools, generated from Blend's own pool.wasm (MIT).
+#[allow(clippy::too_many_arguments, clippy::zero_prefixed_literal)]
+pub mod blend {
+    soroban_sdk::contractimport!(file = "blend/pool.wasm");
+}
+
 const DAY: u64 = 86_400;
+/// Money stops growing at least this long before the pot is due.
+const UNLOCK_BEFORE: u64 = 7 * DAY;
+/// Blend v2 b_rate is a 12-decimal fixed point number.
+const SCALAR_12: i128 = 1_000_000_000_000;
+const BLEND_SUPPLY: u32 = 0;
+const BLEND_WITHDRAW: u32 = 1;
 // Keep instance storage alive for ~30 days of ledgers on every write.
 const BUMP_THRESHOLD: u32 = 17_280 * 7;
 const BUMP_TO: u32 = 17_280 * 30;
@@ -43,14 +62,26 @@ pub enum Error {
     BadThreshold = 12,
     NotAuthorized = 13,
     PotExists = 14,
+    NoYieldPool = 15,
+    TooCloseToDue = 16,
+    NothingToGrow = 17,
+    NotGrowing = 18,
+    NotUnlockableYet = 19,
 }
 
-/// Money locked to a single recipient.
+/// Money locked to a single recipient, optionally growing in Blend until due.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pot {
     pub recipient: Address,
+    /// Principal owed to this pot (idle + lent out).
     pub balance: i128,
+    /// When the money is needed (unix seconds). 0 = no date, cannot grow.
+    pub due: u64,
+    /// Principal currently lent to Blend.
+    pub supplied: i128,
+    /// Blend bTokens held for this pot.
+    pub b_tokens: i128,
 }
 
 #[contracttype]
@@ -97,6 +128,10 @@ pub struct VaultState {
     pub agent_spent_today: i128,
     /// Empty when no emergency request is open, otherwise exactly one.
     pub request: Vec<EmergencyRequest>,
+    /// Empty when growing is not available, otherwise the Blend pool.
+    pub yield_pool: Vec<Address>,
+    /// Interest earned so far by each growing pot (value now - principal lent).
+    pub growth: Map<Symbol, i128>,
 }
 
 #[contracttype]
@@ -113,6 +148,7 @@ enum Key {
     Pots,
     Agent,
     Request,
+    YieldPool,
     /// (who, day) -> amount spent that day. Temporary storage: expires on its own.
     Spent(Address, u64),
 }
@@ -186,6 +222,23 @@ pub struct EmergencyReleased {
     pub amount: i128,
 }
 
+#[contractevent(topics = ["pot_growing"], data_format = "vec")]
+pub struct PotGrowing {
+    #[topic]
+    pub pot: Symbol,
+    pub amount: i128,
+    pub b_tokens: i128,
+}
+
+#[contractevent(topics = ["pot_unlocked"], data_format = "vec")]
+pub struct PotUnlocked {
+    #[topic]
+    pub pot: Symbol,
+    pub principal: i128,
+    pub returned: i128,
+    pub interest: i128,
+}
+
 #[contract]
 pub struct ShiokuriVault;
 
@@ -240,6 +293,82 @@ fn take_allowance(env: &Env, amount: i128) {
     set(env, &Key::Allowance, &(bal - amount));
 }
 
+fn yield_pool(env: &Env) -> Address {
+    env.storage()
+        .instance()
+        .get(&Key::YieldPool)
+        .unwrap_or_else(|| panic_with_error!(env, Error::NoYieldPool))
+}
+
+/// (reserve index, b_rate) for the vault token in the Blend pool.
+fn reserve_info(env: &Env, pool: &Address) -> (u32, i128) {
+    let token: Address = get(env, &Key::Token);
+    let r = blend::Client::new(env, pool).get_reserve(&token);
+    (r.config.index, r.data.b_rate)
+}
+
+fn b_value(b_tokens: i128, b_rate: i128) -> i128 {
+    b_tokens * b_rate / SCALAR_12
+}
+
+/// Lend `amount` to Blend. Returns the bTokens minted for it.
+fn blend_supply(env: &Env, pool: &Address, amount: i128) -> i128 {
+    let me = env.current_contract_address();
+    let token: Address = get(env, &Key::Token);
+    let client = blend::Client::new(env, pool);
+    let (index, _) = reserve_info(env, pool);
+    let before = client.get_positions(&me).supply.get(index).unwrap_or(0);
+    // Blend pulls the tokens from the vault, so the vault authorizes that one transfer.
+    env.authorize_as_current_contract(vec![
+        env,
+        InvokerContractAuthEntry::Contract(SubContractInvocation {
+            context: ContractContext {
+                contract: token.clone(),
+                fn_name: Symbol::new(env, "transfer"),
+                args: (me.clone(), pool.clone(), amount).into_val(env),
+            },
+            sub_invocations: vec![env],
+        }),
+    ]);
+    let req = blend::Request { address: token, amount, request_type: BLEND_SUPPLY };
+    let after = client.submit(&me, &me, &me, &vec![env, req]).supply.get(index).unwrap_or(0);
+    after - before
+}
+
+/// Take a pot's money back out of Blend. Interest goes to the allowance.
+fn unwind(env: &Env, name: &Symbol, pot: &mut Pot) {
+    if pot.b_tokens <= 0 {
+        panic_with_error!(env, Error::NotGrowing);
+    }
+    let pool = yield_pool(env);
+    let me = env.current_contract_address();
+    let token: Address = get(env, &Key::Token);
+    let tc = token::Client::new(env, &token);
+    let (_, b_rate) = reserve_info(env, &pool);
+    let value = b_value(pot.b_tokens, b_rate);
+    let before = tc.balance(&me);
+    let req = blend::Request { address: token.clone(), amount: value, request_type: BLEND_WITHDRAW };
+    blend::Client::new(env, &pool).submit(&me, &me, &me, &vec![env, req]);
+    let returned = tc.balance(&me) - before;
+    let principal = pot.supplied;
+    let interest = if returned > principal { returned - principal } else { 0 };
+    if returned < principal {
+        // A loss in the lending pool reduces what this pot holds. Shown honestly.
+        pot.balance -= principal - returned;
+    }
+    if interest > 0 {
+        let a: i128 = get(env, &Key::Allowance);
+        set(env, &Key::Allowance, &(a + interest));
+    }
+    pot.supplied = 0;
+    pot.b_tokens = 0;
+    PotUnlocked { pot: name.clone(), principal, returned, interest }.publish(env);
+}
+
+fn load_pot(env: &Env, pots: &Map<Symbol, Pot>, name: &Symbol) -> Pot {
+    pots.get(name.clone()).unwrap_or_else(|| panic_with_error!(env, Error::PotNotFound))
+}
+
 fn pay_out(env: &Env, to: &Address, amount: i128) {
     let token: Address = get(env, &Key::Token);
     token::Client::new(env, &token).transfer(&env.current_contract_address(), to, &amount);
@@ -256,8 +385,12 @@ impl ShiokuriVault {
         daily_limit: i128,
         guardians: Vec<Address>,
         threshold: u32,
+        yield_pool: Option<Address>,
     ) {
         positive(&env, daily_limit);
+        if let Some(p) = yield_pool {
+            set(&env, &Key::YieldPool, &p);
+        }
         if threshold == 0 || threshold > guardians.len() {
             panic_with_error!(&env, Error::BadThreshold);
         }
@@ -275,15 +408,16 @@ impl ShiokuriVault {
 
     // ----- sender: rules and money in -----
 
-    /// Create a pot whose money can only ever go to `recipient`.
-    pub fn add_pot(env: Env, name: Symbol, recipient: Address) {
+    /// Create a pot whose money can only ever go to `recipient`, needed by `due`
+    /// (unix seconds; 0 for no date).
+    pub fn add_pot(env: Env, name: Symbol, recipient: Address, due: u64) {
         let sender: Address = get(&env, &Key::Sender);
         sender.require_auth();
         let mut pots: Map<Symbol, Pot> = get(&env, &Key::Pots);
         if pots.contains_key(name.clone()) {
             panic_with_error!(&env, Error::PotExists);
         }
-        pots.set(name, Pot { recipient, balance: 0 });
+        pots.set(name, Pot { recipient, balance: 0, due, supplied: 0, b_tokens: 0 });
         set(&env, &Key::Pots, &pots);
         bump(&env);
     }
@@ -389,11 +523,12 @@ impl ShiokuriVault {
         beneficiary.require_auth();
         positive(&env, amount);
         let mut pots: Map<Symbol, Pot> = get(&env, &Key::Pots);
-        let mut pot = pots
-            .get(name.clone())
-            .unwrap_or_else(|| panic_with_error!(&env, Error::PotNotFound));
+        let mut pot = load_pot(&env, &pots, &name);
         if to != pot.recipient {
             panic_with_error!(&env, Error::RecipientLocked);
+        }
+        if pot.b_tokens > 0 {
+            unwind(&env, &name, &mut pot);
         }
         if amount > pot.balance {
             panic_with_error!(&env, Error::InsufficientFunds);
@@ -403,6 +538,58 @@ impl ShiokuriVault {
         set(&env, &Key::Pots, &pots);
         pay_out(&env, &to, amount);
         PotPaid { pot: name, to, amount }.publish(&env);
+        bump(&env);
+    }
+
+    // ----- grow while it waits (opt-in, beneficiary only) -----
+
+    /// Mum chooses to lend a pot's idle money to Blend until a week before it
+    /// is due. The app shows the risks before she can call this.
+    pub fn grow_pot(env: Env, name: Symbol) {
+        let beneficiary: Address = get(&env, &Key::Beneficiary);
+        beneficiary.require_auth();
+        let pool = yield_pool(&env);
+        let mut pots: Map<Symbol, Pot> = get(&env, &Key::Pots);
+        let mut pot = load_pot(&env, &pots, &name);
+        if pot.due == 0 || env.ledger().timestamp() + UNLOCK_BEFORE >= pot.due {
+            panic_with_error!(&env, Error::TooCloseToDue);
+        }
+        let idle = pot.balance - pot.supplied;
+        if idle <= 0 {
+            panic_with_error!(&env, Error::NothingToGrow);
+        }
+        let minted = blend_supply(&env, &pool, idle);
+        pot.supplied += idle;
+        pot.b_tokens += minted;
+        pots.set(name.clone(), pot);
+        set(&env, &Key::Pots, &pots);
+        PotGrowing { pot: name, amount: idle, b_tokens: minted }.publish(&env);
+        bump(&env);
+    }
+
+    /// Mum changes her mind: take the money back out now.
+    pub fn stop_growing(env: Env, name: Symbol) {
+        let beneficiary: Address = get(&env, &Key::Beneficiary);
+        beneficiary.require_auth();
+        let mut pots: Map<Symbol, Pot> = get(&env, &Key::Pots);
+        let mut pot = load_pot(&env, &pots, &name);
+        unwind(&env, &name, &mut pot);
+        pots.set(name, pot);
+        set(&env, &Key::Pots, &pots);
+        bump(&env);
+    }
+
+    /// Anyone (the app, a bot, a relative) can bring the money home once the
+    /// due date is a week away, so fees are never stuck in a busy pool.
+    pub fn unlock(env: Env, name: Symbol) {
+        let mut pots: Map<Symbol, Pot> = get(&env, &Key::Pots);
+        let mut pot = load_pot(&env, &pots, &name);
+        if env.ledger().timestamp() + UNLOCK_BEFORE < pot.due {
+            panic_with_error!(&env, Error::NotUnlockableYet);
+        }
+        unwind(&env, &name, &mut pot);
+        pots.set(name, pot);
+        set(&env, &Key::Pots, &pots);
         bump(&env);
     }
 
@@ -492,6 +679,18 @@ impl ShiokuriVault {
     pub fn state(env: Env) -> VaultState {
         let beneficiary: Address = get(&env, &Key::Beneficiary);
         let agent: Option<Agent> = env.storage().instance().get(&Key::Agent);
+        let pots: Map<Symbol, Pot> = get(&env, &Key::Pots);
+        let pool: Option<Address> = env.storage().instance().get(&Key::YieldPool);
+        let mut growth = Map::new(&env);
+        if let Some(p) = &pool {
+            let mut rate: Option<i128> = None;
+            for (name, pot) in pots.iter() {
+                if pot.b_tokens > 0 {
+                    let b_rate = *rate.get_or_insert_with(|| reserve_info(&env, p).1);
+                    growth.set(name, b_value(pot.b_tokens, b_rate) - pot.supplied);
+                }
+            }
+        }
         let agent_spent_today = match &agent {
             Some(a) => spent_today(&env, &a.address),
             None => 0,
@@ -506,7 +705,7 @@ impl ShiokuriVault {
             emergency: get(&env, &Key::Emergency),
             guardians: get(&env, &Key::Guardians),
             threshold: get(&env, &Key::Threshold),
-            pots: get(&env, &Key::Pots),
+            pots,
             agent: match agent {
                 Some(a) => Vec::from_array(&env, [a]),
                 None => Vec::new(&env),
@@ -516,9 +715,16 @@ impl ShiokuriVault {
                 Some(r) => Vec::from_array(&env, [r]),
                 None => Vec::new(&env),
             },
+            yield_pool: match pool {
+                Some(p) => Vec::from_array(&env, [p]),
+                None => Vec::new(&env),
+            },
+            growth,
         }
     }
 }
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod test_yield;

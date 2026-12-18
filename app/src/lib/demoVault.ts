@@ -7,6 +7,12 @@ import { GUARDIANS } from "./people";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Demo-only: a variable rate around today's Blend USDC level, and a fast clock
+ * so growth is visible. 1 real second = 1 day. Live mode reads the real pool. */
+export const DEMO_APY = 0.049;
+const DEMO_DAY_MS = 1000;
+const now = () => Math.floor(Date.now() / 1000);
+
 function initial(): VaultState {
   return {
     sender: "ngozi",
@@ -17,15 +23,32 @@ function initial(): VaultState {
     emergency: 200,
     guardians: [...GUARDIANS],
     threshold: 2,
-    pots: [{ name: "school", recipient: "school", balance: 300 }],
+    pots: [{ name: "school", recipient: "school", balance: 300, due: now() + 90 * 86400, supplied: 0 }],
     agent: { address: "agent", dailyLimit: 5, merchants: ["dataplug", "powerhub"] },
     agentSpentToday: 0,
     request: null,
+    yieldPool: "blend",
+    growth: {},
   };
 }
 
 export class DemoVault implements VaultApi {
   private s: VaultState = initial();
+  private growSince: Record<string, number> = {};
+
+  private earned(name: string) {
+    const pot = this.s.pots.find((p) => p.name === name);
+    if (!pot?.supplied || !this.growSince[name]) return 0;
+    const days = (Date.now() - this.growSince[name]) / DEMO_DAY_MS;
+    return pot.supplied * DEMO_APY * (days / 365);
+  }
+
+  private bringHome(name: string) {
+    const pot = this.s.pots.find((p) => p.name === name)!;
+    this.s.allowance += this.earned(name);
+    pot.supplied = 0;
+    delete this.growSince[name];
+  }
 
   private async tx<T>(fn: () => T): Promise<TxResult> {
     await delay(650); // feels like a ledger close
@@ -38,7 +61,9 @@ export class DemoVault implements VaultApi {
   }
 
   async state() {
-    return structuredClone(this.s);
+    const out = structuredClone(this.s);
+    out.growth = Object.fromEntries(Object.keys(this.growSince).map((n) => [n, this.earned(n)]));
+    return out;
   }
 
   reset() {
@@ -62,6 +87,7 @@ export class DemoVault implements VaultApi {
       if (!pot) throw new VaultError(4);
       if (to !== pot.recipient) throw new VaultError(5);
       if (amount > pot.balance) throw new VaultError(2);
+      if (pot.supplied > 0) this.bringHome(name);
       pot.balance -= amount;
     });
   }
@@ -97,6 +123,27 @@ export class DemoVault implements VaultApi {
     return this.tx(() => {
       this.positive(limit);
       this.s.dailyLimit = limit;
+    });
+  }
+
+  growPot(name: string) {
+    return this.tx(() => {
+      const pot = this.s.pots.find((p) => p.name === name);
+      if (!pot) throw new VaultError(4);
+      if (!pot.due || now() + 7 * 86400 >= pot.due) throw new VaultError(16);
+      const idle = pot.balance - pot.supplied;
+      if (idle <= 0) throw new VaultError(17);
+      pot.supplied += idle;
+      this.growSince[name] = Date.now();
+    });
+  }
+
+  stopGrowing(name: string) {
+    return this.tx(() => {
+      const pot = this.s.pots.find((p) => p.name === name);
+      if (!pot) throw new VaultError(4);
+      if (!pot.supplied) throw new VaultError(18);
+      this.bringHome(name);
     });
   }
 

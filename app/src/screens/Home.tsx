@@ -6,6 +6,7 @@ import { ngn, usd, ago } from "../lib/format";
 import { label, PLACES, keyOf } from "../lib/people";
 import { config } from "../lib/config";
 import { Badge, Button, Card, Meter, SectionTitle, Ticker, cn } from "../components/ui";
+import { GrowRow } from "./Grow";
 
 export function Home({
   s,
@@ -14,6 +15,9 @@ export function Home({
   onPaySchool,
   onSos,
   onAgent,
+  onGrow,
+  onStopGrow,
+  busy,
 }: {
   s: VaultState;
   activity: Activity[];
@@ -21,6 +25,9 @@ export function Home({
   onPaySchool: () => void;
   onSos: () => void;
   onAgent: () => void;
+  onGrow: () => void;
+  onStopGrow: () => void;
+  busy: string | null;
 }) {
   const leftToday = Math.max(0, Math.min(s.dailyLimit - s.spentToday, s.allowance));
   const school = s.pots.find((p) => p.name === "school");
@@ -103,6 +110,7 @@ export function Home({
               Pay school <ArrowUpRight size={14} />
             </button>
           </div>
+          {school && <GrowRow pot={school} s={s} onStart={onGrow} onStop={onStopGrow} busy={busy === "stopgrow"} />}
         </Card>
 
         <Card>
@@ -186,7 +194,7 @@ export function Home({
 }
 
 function icon(a: Activity) {
-  return { spend: "🛒", pot: "🎓", agent: "🤖", fund: "💸", sos: "🚨", revoke: "✂️", blocked: "⛔" }[a.kind];
+  return { spend: "🛒", pot: "🎓", agent: "🤖", fund: "💸", sos: "🚨", revoke: "✂️", blocked: "⛔", grow: "🌱" }[a.kind];
 }
 
 /** Pay sheet: pick who and how much, in naira. */

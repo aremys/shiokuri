@@ -78,6 +78,7 @@ export function RulesScreen({ s, v, role }: { s: VaultState; v: ReturnType<typeo
         <Row k="Guardians" v={s.guardians.map(label).join(", ")} />
         <Row k="Emergency unlock" v={`${s.threshold} of ${s.guardians.length}`} />
         <Row k="Agent" v={s.agent ? `${ngn(s.agent.dailyLimit)}/day, ${s.agent.merchants.length} merchants` : "None"} />
+        <Row k="Grow while it waits" v={s.yieldPool ? "Mum's choice · off by default" : "Not available"} />
       </Card>
     </div>
   );

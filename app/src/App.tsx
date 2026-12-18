@@ -10,6 +10,7 @@ import { Home, PayForm } from "./screens/Home";
 import { AgentScreen } from "./screens/Agent";
 import { FamilyScreen } from "./screens/Family";
 import { RulesScreen } from "./screens/Rules";
+import { GrowRisks } from "./screens/Grow";
 import { OutcomeOverlay } from "./components/OutcomeOverlay";
 import { Logo, Sheet, cn } from "./components/ui";
 
@@ -31,6 +32,7 @@ const TRY = [
     ? ["Watch the agent", "Run `npm run demo` in /agent. 2 bills pass, the 3rd hits the cap, the bet is refused"]
     : ["Watch the agent", "Agent tab → Run. 2 bills pass, the 3rd hits the cap, the bet is refused"],
   ["Emergency", "Family tab → ask, then approve as 2 relatives → money released"],
+  ["Grow it (optional)", "School pot → Grow while it waits → read the risks, tick the box → watch it earn"],
 ];
 
 export default function App() {
@@ -38,6 +40,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [role, setRole] = useState<Role>("mum");
   const [pay, setPay] = useState<null | "spend" | "school">(null);
+  const [growOpen, setGrowOpen] = useState(false);
 
   const s = v.state;
 
@@ -55,6 +58,22 @@ export default function App() {
         okSub: `to ${place}`,
       },
       () => (isSchool ? vault.payPot("school", to, amount) : vault.spend(to, amount)),
+    );
+  }
+
+  async function startGrowing() {
+    setGrowOpen(false);
+    await v.run(
+      "grow",
+      { kind: "grow", title: "School pot is growing", okTitle: "Your school pot is growing 🌱", okSub: "It comes home by itself 7 days before fees are due. Stop any time." },
+      () => vault.growPot("school"),
+    );
+  }
+  async function stopGrowing() {
+    await v.run(
+      "stopgrow",
+      { kind: "grow", title: "Stopped growing · money home", okTitle: "Money is home", okSub: "School fees are back in the pot. Any interest went to your upkeep." },
+      () => vault.stopGrowing("school"),
     );
   }
 
@@ -136,6 +155,9 @@ export default function App() {
                     onPaySchool={() => setPay("school")}
                     onSos={() => setTab("family")}
                     onAgent={() => setTab("agent")}
+                    onGrow={() => setGrowOpen(true)}
+                    onStopGrow={stopGrowing}
+                    busy={v.busy}
                   />
                 )}
                 {tab === "agent" && <AgentScreen s={s} v={v} role={role} />}
@@ -159,6 +181,11 @@ export default function App() {
           {s && (
             <Sheet open={!!pay} onClose={() => setPay(null)} title={pay === "school" ? "Pay school fees" : "Pay from allowance"}>
               {pay && <PayForm mode={pay} s={s} busy={v.busy === "pay"} onSubmit={submitPay} />}
+            </Sheet>
+          )}
+          {s && s.pots.find((p) => p.name === "school") && (
+            <Sheet open={growOpen} onClose={() => setGrowOpen(false)} title="Grow while it waits">
+              <GrowRisks pot={s.pots.find((p) => p.name === "school")!} busy={v.busy === "grow"} onConfirm={startGrowing} />
             </Sheet>
           )}
           <OutcomeOverlay outcome={v.outcome} onClose={() => v.setOutcome(null)} />

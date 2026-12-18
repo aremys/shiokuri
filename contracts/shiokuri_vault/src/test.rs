@@ -53,12 +53,13 @@ fn setup() -> Family {
             10 * USD,
             vec![&env, uncle.clone(), auntie.clone(), brother.clone()],
             2u32,
+            None::<Address>,
         ),
     );
     let vault = ShiokuriVaultClient::new(&env, &vault_id);
 
     let school = Address::generate(&env);
-    vault.add_pot(&symbol_short!("school"), &school);
+    vault.add_pot(&symbol_short!("school"), &school, &(1_766_000_000 + 90 * DAY));
     vault.fund(&sender, &Target::Allowance, &(100 * USD));
     vault.fund(&sender, &Target::Pot(symbol_short!("school")), &(300 * USD));
     vault.fund(&sender, &Target::Emergency, &(200 * USD));
@@ -80,7 +81,7 @@ fn setup() -> Family {
     }
 }
 
-const ALL_ERRORS: [Error; 14] = [
+const ALL_ERRORS: [Error; 19] = [
     Error::InvalidAmount,
     Error::InsufficientFunds,
     Error::DailyLimitExceeded,
@@ -95,10 +96,15 @@ const ALL_ERRORS: [Error; 14] = [
     Error::BadThreshold,
     Error::NotAuthorized,
     Error::PotExists,
+    Error::NoYieldPool,
+    Error::TooCloseToDue,
+    Error::NothingToGrow,
+    Error::NotGrowing,
+    Error::NotUnlockableYet,
 ];
 
 /// Pull the contract error out of a `try_` call so tests can compare it.
-fn err<T, E>(r: Result<T, Result<soroban_sdk::Error, E>>) -> Error {
+pub(crate) fn err<T, E>(r: Result<T, Result<soroban_sdk::Error, E>>) -> Error {
     match r {
         Err(Ok(e)) => *ALL_ERRORS
             .iter()
@@ -169,7 +175,7 @@ fn pot_cannot_overdraw_or_be_unknown() {
         Error::PotNotFound
     );
     assert_eq!(
-        err(f.vault.try_add_pot(&symbol_short!("school"), &f.shop)),
+        err(f.vault.try_add_pot(&symbol_short!("school"), &f.shop, &0)),
         Error::PotExists
     );
 }
@@ -260,6 +266,8 @@ fn sender_can_reclaim_but_not_beyond_allowance() {
 fn rejects_zero_and_negative_amounts() {
     let f = setup();
     assert_eq!(err(f.vault.try_spend(&f.shop, &0)), Error::InvalidAmount);
+    // Growing is unavailable when the vault has no yield pool.
+    assert_eq!(err(f.vault.try_grow_pot(&symbol_short!("school"))), Error::NoYieldPool);
     assert_eq!(
         err(f.vault.try_fund(&f.sender, &Target::Allowance, &-5)),
         Error::InvalidAmount
@@ -283,7 +291,7 @@ fn bad_threshold_is_rejected_at_creation() {
     let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         env.register(
             ShiokuriVault,
-            (a.clone(), a.clone(), token, 10 * USD, vec![&env, a.clone()], 2u32),
+            (a.clone(), a.clone(), token, 10 * USD, vec![&env, a.clone()], 2u32, None::<Address>),
         )
     }));
     assert!(res.is_err());

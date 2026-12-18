@@ -26,6 +26,7 @@ The sender (say, Auntie Ngozi in London) funds a family **vault** and sets the r
 | 🎓 **Locked pots** | `pay_pot` fails with `RecipientLocked` unless the recipient is the pot's locked recipient (the school's wallet) |
 | 🚨 **Emergency fund** | Released only when **2 of 3** guardians call `approve_emergency` |
 | 🤖 **Agent on a leash** | `agent_pay` works only to allow-listed merchants and under the agent's own daily cap. Mum or the sender can `revoke_agent` instantly |
+| 🌱 **Grow while it waits** (opt-in) | Mum can choose `grow_pot`: the pot is lent to a **Blend** pool until 7 days before it's due, then `unlock` brings it home. Interest goes to her allowance. Off by default, and the app shows the risks before she can turn it on |
 
 **Who it's for:** diaspora families who already send money home every month, and the people at home who receive it. It doesn't ask them to learn crypto: amounts show in naira, and Mum's wallet can be a passkey.
 
@@ -143,22 +144,34 @@ The twist is **who pays**. In plain x402 the agent pays from its own wallet, so 
 | Passkey login for Mum | 🟡 Wired with Smart Account Kit; needs the kit's testnet IDs in `.env` and `MUM_ADDRESS` set to the smart account |
 | Naira rate | 🟡 Fixed demo rate (`VITE_NGN_RATE`); a Reflector oracle feed is planned |
 | Funding from other chains (Circle CCTP) | ⏳ Roadmap |
-| Yield on idle money (Blend) | ⏳ Roadmap |
+| Opt-in yield on pots (Blend) | ✅ Contract + 5 tests against Blend's real pool code; app option with risk sheet. 🟡 Testnet run via `deploy-grow.sh` |
 | USDC | 🟡 Test asset issued by the deploy script; point `TOKEN` at Circle's testnet USDC to use the real one |
+
+## Grow while it waits (opt-in yield via Blend)
+
+School fees are often sent months before they're due. Mum can choose to have that money earn interest while it waits.
+
+- **Her choice, off by default.** Only the beneficiary can call `grow_pot`, and the app shows a risk sheet she must accept first: the money is lent out, the rate is variable (around 5% for Blend USDC in Dec 2026, not a promise), lending pools can lose money (a Blend pool lost $10.97m to oracle manipulation in Feb 2026), and withdrawals can be delayed when the pool is busy.
+- **Comes home on time.** It can't start growing within 7 days of the due date, and anyone can call `unlock` once the due date is a week away. `stop_growing` brings it home any time. `pay_pot` brings it home first if it's still growing.
+- **Interest to upkeep, fees to the school.** Principal returns to the pot; interest goes to the allowance. If the pool ever returned less than was lent, the pot shows the smaller balance. Nothing is hidden.
+- **Tested against Blend's real pool code.** The tests run Blend's own compiled v2 contracts (MIT, see `contracts/shiokuri_vault/blend/`) with a borrower paying interest: a $300 school pot earned $2.17 over 84 days and the school was paid in full.
+- **Testnet:** `./scripts/deploy-grow.sh` deploys a vault connected to Blend's testnet v2.1 pool, using Blend's test USDC.
 
 ## Contract API
 
 | Function | Who signs | What it does |
 |---|---|---|
-| `__constructor(sender, beneficiary, token, daily_limit, guardians, threshold)` | deployer | creates the vault |
+| `__constructor(sender, beneficiary, token, daily_limit, guardians, threshold, yield_pool?)` | deployer | creates the vault; `yield_pool` makes growing available |
 | `fund(from, target, amount)` | anyone | adds money to `Allowance`, `Emergency` or `Pot(name)` |
-| `add_pot(name, recipient)` | sender | creates a pot locked to one recipient |
+| `add_pot(name, recipient, due)` | sender | creates a pot locked to one recipient, needed by `due` |
 | `set_daily_limit`, `set_agent`, `reclaim` | sender | change rules / take unspent allowance back |
 | `spend(to, amount)` | beneficiary | spend within the daily allowance |
 | `pay_pot(name, to, amount)` | beneficiary | pay from a pot, only to its recipient |
 | `agent_pay(merchant, amount)` | agent | pay an allow-listed merchant within the agent's cap |
 | `revoke_agent(by)` | sender or beneficiary | cut the agent off |
 | `request_emergency(to, amount)` / `approve_emergency(guardian)` | beneficiary / guardians | M-of-N release |
+| `grow_pot(name)` / `stop_growing(name)` | beneficiary | opt in to lending a pot to Blend / take it back |
+| `unlock(name)` | anyone | brings a growing pot home once it's due within 7 days |
 | `state()` | — | everything the app needs in one read |
 
 Errors are typed (`DailyLimitExceeded = 3`, `RecipientLocked = 5`, `AgentLimitExceeded = 8`, …) so the app can tell the user exactly why something was refused.
@@ -166,7 +179,8 @@ Errors are typed (`DailyLimitExceeded = 3`, `RecipientLocked = 5`, `AgentLimitEx
 ## Tests
 
 ```bash
-cargo test     # 12 tests: limits, day reset, locked pots, agent leash, revoke, 2-of-3 release, auth
+cargo test     # 17 tests: limits, day reset, locked pots, agent leash, revoke, 2-of-3 release, auth,
+               # and 5 yield tests against a real Blend v2 pool (grow, earn, unlock, stop, guard rails)
 ```
 
 ## Security notes
@@ -178,7 +192,7 @@ cargo test     # 12 tests: limits, day reset, locked pots, agent leash, revoke, 
 
 ## Roadmap
 
-Circle CCTP funding from other chains · Blend yield on idle money · Reflector naira rate · more pots (rent, hospital) · SMS/WhatsApp notifications to the sender.
+Circle CCTP funding from other chains · Reflector naira rate · live APY from the pool in the risk sheet · more pots (rent, hospital) · SMS/WhatsApp notifications to the sender.
 
 ## License
 
