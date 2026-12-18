@@ -1,0 +1,4 @@
+.env.local
+.env.live
+node_modules
+dist
