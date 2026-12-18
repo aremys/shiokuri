@@ -75,6 +75,7 @@ Deployed and exercised on testnet on 18 Dec 2026.
 | ✅ School fees paid to the school wallet | [`b71cf9af…f02a9`](https://stellar.expert/explorer/testnet/tx/b71cf9afac7dc5659797abdec47f31454481bea2c228fe24b7d952f6832f02a9) |
 | ✅ Agent paid DataPlug over x402 | [`5ebc68ac…130f0`](https://stellar.expert/explorer/testnet/tx/5ebc68ac5921aabdab471617ac75e15c9c22e1f63a8bcf6741a16f49768130f0) |
 | ✅ Agent paid PowerHub over x402 | [`1230ab2f…4fca1`](https://stellar.expert/explorer/testnet/tx/1230ab2f2e25b8be3568de2cddbe87e0b01109e9058806abfe20e3615e54fca1) |
+| ✅ Emergency: 2nd of 3 guardians approved, $150 released to the hospital | [`894015dc…e69f1`](https://stellar.expert/explorer/testnet/tx/894015dc3f347792e7f7c0cc9cfda984f06d889892786bb10926a07d525e69f1) |
 
 Refused by the contract (simulation fails, so nothing is submitted and no money moves):
 
@@ -132,7 +133,7 @@ The twist is **who pays**. In plain x402 the agent pays from its own wallet, so 
 |---|---|
 | Vault contract: allowance, pots, guardians, agent leash, events | ✅ Done, 12 tests (`cargo test`) |
 | App: all screens, demo mode | ✅ Done |
-| Contract on testnet: deploy, rules, pot payment, blocked calls | ✅ Run on testnet, hashes above |
+| Contract on testnet: deploy, rules, pot payment, agent payments, 2-of-3 release, blocked calls | ✅ Run on testnet, hashes above |
 | App live mode (read state, spend, pay pot, emergency, rules) | 🟡 Written against the contract spec; wallet signing in the browser not yet tested on testnet |
 | Agent + x402-style merchants | ✅ Run on testnet: 2 bills paid and verified on-chain, 2 refused |
 | Passkey login for Mum | 🟡 Wired with Smart Account Kit; needs the kit's testnet IDs in `.env` and `MUM_ADDRESS` set to the smart account |
