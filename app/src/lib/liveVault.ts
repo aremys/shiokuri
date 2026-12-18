@@ -65,7 +65,12 @@ export class LiveVault implements VaultApi {
   async state(): Promise<VaultState> {
     const c = await this.client();
     const { result: s } = await c.state();
-    const potEntries: [string, Raw][] = s.pots instanceof Map ? [...s.pots.entries()] : Object.entries(s.pots ?? {});
+    // The SDK returns a Soroban Map as an array of [key, value] pairs.
+    const potEntries: [string, Raw][] = Array.isArray(s.pots)
+      ? s.pots
+      : s.pots instanceof Map
+        ? [...s.pots.entries()]
+        : Object.entries(s.pots ?? {});
     const pots = potEntries.map(([name, p]) => ({
       name: String(name),
       recipient: p.recipient,

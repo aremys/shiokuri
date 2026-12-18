@@ -106,12 +106,24 @@ export default function App() {
 
           <div className="px-5 pb-3">
             <div className="text-[20px] font-extrabold tracking-tight">{tab === "home" ? greeting : TABS.find((t) => t.id === tab)!.label}</div>
-            {!isLive && <div className="text-[11px] font-medium text-muted">Demo mode · testnet-identical rules</div>}
+            <div className="text-[11px] font-medium text-muted">
+              {isLive ? "Live · Stellar testnet vault" : "Demo mode · testnet-identical rules"}
+            </div>
           </div>
 
           <main className="flex-1 overflow-y-auto no-scrollbar">
             {!s ? (
-              <div className="p-10 text-center text-muted">Loading vault…</div>
+              v.loadError ? (
+                <div className="m-4 rounded-3xl bg-shu-soft p-5 text-[13px] text-shu">
+                  <div className="mb-1 font-bold">Couldn't read the vault</div>
+                  <div className="break-words">{v.loadError}</div>
+                  <button onClick={v.refresh} className="mt-3 font-semibold underline">
+                    Try again
+                  </button>
+                </div>
+              ) : (
+                <div className="p-10 text-center text-muted">Loading vault…</div>
+              )
             ) : (
               <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
                 {tab === "home" && (

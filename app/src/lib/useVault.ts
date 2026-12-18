@@ -16,7 +16,15 @@ export function useVault() {
   const [busy, setBusy] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
-  const refresh = useCallback(async () => setState(await vault.state()), []);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const refresh = useCallback(async () => {
+    try {
+      setState(await vault.state());
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(String((e as Error)?.message ?? e));
+    }
+  }, []);
   useEffect(() => {
     refresh();
   }, [refresh]);
@@ -57,5 +65,5 @@ export function useVault() {
     [refresh],
   );
 
-  return { state, activity, busy, outcome, setOutcome, run, refresh };
+  return { state, activity, busy, outcome, setOutcome, run, refresh, loadError };
 }
