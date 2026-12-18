@@ -5,7 +5,7 @@ import type { VaultState } from "../lib/types";
 import type { useVault } from "../lib/useVault";
 import { vault } from "../lib/vault";
 import { ngn } from "../lib/format";
-import { PLACES, label } from "../lib/people";
+import { NAMES, PLACES, hasKey, label } from "../lib/people";
 import { isLive } from "../lib/config";
 import { Badge, Button, Group, Meter, Row, Section, cn } from "../components/ui";
 import { IconTile, PLACE_ICONS } from "../components/icons";
@@ -66,7 +66,7 @@ export function BillsScreen({ s, v, role }: { s: VaultState; v: ReturnType<typeo
               <h3 className="text-[18px] font-bold">Bills on autopilot</h3>
               {s.agent ? <Badge tone="matcha">On</Badge> : <Badge tone="shu">Off</Badge>}
             </div>
-            <p className="mt-1 text-[13.5px] leading-snug text-white/65">An AI agent pays data and electricity for Mama Ada. The vault decides what it is allowed to spend.</p>
+            <p className="mt-1 text-[13.5px] leading-snug text-white/65">An AI agent pays data and electricity for {NAMES.mum}. The vault decides what it is allowed to spend.</p>
           </div>
         </div>
         {s.agent && (
@@ -87,7 +87,7 @@ export function BillsScreen({ s, v, role }: { s: VaultState; v: ReturnType<typeo
           <Row title="Pay these places only" sub={s.agent ? s.agent.merchants.map(label).join(" and ") : "Nowhere, it's turned off"} />
           <Row title="Daily limit" sub={s.agent ? `${ngn(s.agent.dailyLimit)} a day, then it stops` : "None"} />
           <Row title="Can't touch" sub="School fees, the emergency fund, or anyone else" />
-          <Row title="Who can turn it off" sub="Mama Ada or the sender, instantly" />
+          <Row title="Who can turn it off" sub={`${NAMES.mum} or the sender, instantly`} />
         </Group>
       </Section>
 
@@ -141,6 +141,10 @@ export function BillsScreen({ s, v, role }: { s: VaultState; v: ReturnType<typeo
           <Button variant="danger" className="w-full" icon={Scissors} loading={v.busy === "revoke"} onClick={turnOff}>
             Turn off the agent
           </Button>
+        ) : isLive && !hasKey("dataplug") ? (
+          <p className="rounded-[18px] bg-washi p-3.5 text-[13px] leading-snug text-muted">
+            No bills agent is set up for this vault yet. The sender can give one an allowance with set_agent, naming the shops it may pay.
+          </p>
         ) : (
           <Button variant="outline" className="w-full" loading={v.busy === "restore"} disabled={role !== "sender"} onClick={turnOn}>
             {role === "sender" ? "Turn the agent back on" : "Only the sender can turn it back on"}

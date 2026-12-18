@@ -42,8 +42,13 @@ export interface Payment {
   note: string;
 }
 
+/** Where added money goes: "allowance", "emergency", or a pot's name. */
+export type FundTarget = string;
+
 export interface VaultState {
   sender: string;
+  /** The token the vault holds (a Stellar asset contract). */
+  token: string;
   beneficiary: string;
   allowance: number;
   dailyLimit: number;
@@ -122,6 +127,10 @@ export type Activity = {
 export interface VaultApi {
   state(): Promise<VaultState>;
   spend(to: string, amount: number, note: string): Promise<TxResult>;
+  /** Anyone can add money; the sender usually does, from their own wallet. */
+  fund(target: FundTarget, amount: number): Promise<TxResult>;
+  /** USDC in the connected wallet that can go into this vault (null if unknown). */
+  walletBalance(): Promise<number | null>;
   payPot(pot: string, to: string, amount: number): Promise<TxResult>;
   agentPay(merchant: string, amount: number): Promise<TxResult>;
   revokeAgent(by: Role): Promise<TxResult>;

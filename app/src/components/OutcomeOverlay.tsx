@@ -72,6 +72,12 @@ export function OutcomeOverlay({ outcome, onClose }: { outcome: Outcome | null; 
                   <h3 className="text-[24px] font-bold tracking-tight">Not approved</h3>
                   <p className="mx-auto mt-1.5 max-w-[30ch] text-[15px] leading-snug text-muted">{outcome.human}</p>
                 </>
+              ) : outcome.code === undefined ? (
+                <>
+                  <h3 className="text-[24px] font-bold tracking-tight">Didn't go through</h3>
+                  <p className="mx-auto mt-1.5 max-w-[32ch] break-words text-[15px] leading-snug text-muted">{outcome.human}</p>
+                  <p className="mt-2 text-[14px] text-muted">No money moved.</p>
+                </>
               ) : (
                 <>
                   <p className="text-[14px] font-semibold text-shu">Refused by the {SEALS[seal].name.toLowerCase()} rule</p>

@@ -39,6 +39,7 @@ function initial(): VaultState {
     growth: {},
     changes: {},
     payments: [],
+    token: "USDC",
   };
 }
 
@@ -80,6 +81,28 @@ export class DemoVault implements VaultApi {
     const out = structuredClone(this.s);
     out.growth = Object.fromEntries(Object.keys(this.growSince).map((n) => [n, this.earned(n)]));
     return out;
+  }
+
+  /** The sender's own wallet in the demo: 2,000 USDC minus what's already in the vault. */
+  private wallet = 1400;
+
+  walletBalance() {
+    return Promise.resolve(this.wallet);
+  }
+
+  fund(target: string, amount: number) {
+    return this.tx(() => {
+      this.positive(amount);
+      if (amount > this.wallet) throw new Error("Not enough USDC in your wallet.");
+      if (target === "allowance") this.s.allowance += amount;
+      else if (target === "emergency") this.s.emergency += amount;
+      else {
+        const pot = this.s.pots.find((p) => p.name === target);
+        if (!pot) throw new VaultError(4);
+        pot.balance += amount;
+      }
+      this.wallet -= amount;
+    });
   }
 
   private record(kind: Payment["kind"], to: string, amount: number, note = "") {

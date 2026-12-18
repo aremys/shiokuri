@@ -2,7 +2,10 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Seal, type SealKind } from "../components/Seal";
 import { Button, Group, Row, cn } from "../components/ui";
-import { isLive } from "../lib/config";
+import { config, isLive, openVault } from "../lib/config";
+import { useState as useStateW } from "react";
+import { Copy, Check } from "lucide-react";
+import { bookParam } from "../lib/people";
 
 const STEPS: { seals: SealKind[]; title: string; body: string }[] = [
   {
@@ -90,7 +93,8 @@ export function Welcome({ open, onClose }: { open: boolean; onClose: () => void 
 }
 
 /** The "?" sheet: what each part of the app is for. */
-export function HelpContent({ onReplay }: { onReplay: () => void }) {
+export function HelpContent({ onReplay, onStart, onReceive }: { onReplay: () => void; onStart: () => void; onReceive: () => void }) {
+  const [copied, setCopied] = useStateW(false);
   return (
     <div>
       <Group>
@@ -109,6 +113,27 @@ export function HelpContent({ onReplay }: { onReplay: () => void }) {
             : "Same rules as the contract on Stellar testnet, running in your browser. Try to break them: spend too much, send school fees elsewhere."}
         </p>
       </div>
+      <h4 className="mb-2 mt-6 text-[15px] font-bold">Use it for real</h4>
+      <Group>
+        <Row onClick={onStart} title="Start a vault" sub="Set up your own family's vault on Stellar testnet, from your wallet." />
+        <Row onClick={onReceive} title="Get an address to receive" sub="For the person receiving: a wallet secured by your fingerprint." />
+        {isLive ? (
+          <>
+            <Row
+              onClick={() => {
+                const u = new URL(location.href);
+                u.search = `?vault=${config.vaultId}${bookParam ? `&book=${bookParam}` : ""}`;
+                navigator.clipboard?.writeText(u.toString());
+                setCopied(true);
+              }}
+              title={copied ? "Link copied" : "Share this vault"}
+              sub="Copy a link that opens this vault on another phone."
+              trailing={copied ? <Check size={17} className="text-matcha" /> : <Copy size={17} className="text-muted" />}
+            />
+            <Row onClick={() => openVault("")} title="Back to the demo" sub="Leave this vault. You can open it again from its link." />
+          </>
+        ) : null}
+      </Group>
       <Button variant="outline" className="mt-4 w-full" onClick={onReplay}>
         Show the welcome again
       </Button>

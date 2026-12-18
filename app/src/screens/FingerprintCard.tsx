@@ -5,6 +5,7 @@ import { isLive, passkeysEnabled } from "../lib/config";
 import { fingerprintAvailable, hasFingerprint, setupFingerprint } from "../lib/fingerprint";
 import { createPasskeyWallet, storedPasskeyWallet } from "../lib/passkey";
 import { Button } from "../components/ui";
+import { NAMES } from "../lib/people";
 
 /** Plain-language reason for a failed passkey setup, plus the raw message. */
 function explain(e: unknown): string {
@@ -45,7 +46,7 @@ export function FingerprintCard({ beneficiary }: { beneficiary?: string }) {
     setState("busy");
     setError("");
     try {
-      if (isLive) setWallet(await createPasskeyWallet("Mama Ada"));
+      if (isLive) setWallet(await createPasskeyWallet(NAMES.mum));
       else await setupFingerprint(true);
       setState(isLive ? "done" : "hidden");
     } catch (e) {

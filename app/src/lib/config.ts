@@ -2,8 +2,30 @@
 // With no VAULT_ID set, the app runs in demo mode: same rules, simulated locally.
 const env = import.meta.env;
 
+/** Which vault to open: a ?vault= link, then the last one opened here, then .env. */
+function pickVault(): string {
+  try {
+    const fromUrl = new URLSearchParams(location.search).get("vault");
+    if (fromUrl && /^C[A-Z2-7]{55}$/.test(fromUrl)) {
+      localStorage.setItem("shk-vault", fromUrl);
+      return fromUrl;
+    }
+    const saved = localStorage.getItem("shk-vault");
+    if (saved === "demo") return "";
+    if (saved) return saved;
+  } catch {
+    /* private mode */
+  }
+  return (env.VITE_VAULT_ID as string | undefined) || "";
+}
+
 export const config = {
-  vaultId: (env.VITE_VAULT_ID as string | undefined) || "",
+  vaultId: pickVault(),
+  horizonUrl: (env.VITE_HORIZON_URL as string | undefined) || "https://horizon-testnet.stellar.org",
+  // The vault contract's Wasm, already installed on testnet (scripts/deploy.sh). New vaults are made from it.
+  vaultWasmHash: (env.VITE_VAULT_WASM_HASH as string | undefined) || "609f3abfdad872d467efac42fabac12b044f92e9cd026998d4d3813669eed943",
+  // Circle's testnet USDC (free from faucet.circle.com). New vaults hold this.
+  usdcIssuer: (env.VITE_USDC_ISSUER as string | undefined) || "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
   rpcUrl: (env.VITE_RPC_URL as string | undefined) || "https://soroban-testnet.stellar.org",
   networkPassphrase:
     (env.VITE_NETWORK_PASSPHRASE as string | undefined) || "Test SDF Network ; September 2015",
@@ -19,6 +41,18 @@ export const config = {
 };
 
 export const isLive = Boolean(config.vaultId);
+
+/** Open a vault by id ("" = the demo) and reload. */
+export function openVault(id: string, book?: string) {
+  try {
+    localStorage.setItem("shk-vault", id || "demo");
+  } catch {
+    /* private mode */
+  }
+  const url = new URL(location.href);
+  url.search = id ? `?vault=${id}${book ? `&book=${book}` : ""}` : "";
+  location.href = url.toString();
+}
 export const passkeysEnabled = Boolean(config.accountWasmHash && config.webauthnVerifier);
 
 /** USDC on Stellar uses 7 decimals. */

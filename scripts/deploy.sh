@@ -69,9 +69,12 @@ say "7/7  Writing app/.env.local and agent/.env"
 BOOK=$(printf '{"mum":"%s","ngozi":"%s","tunde":"%s","chidi":"%s","agent":"%s","school":"%s","market":"%s","pharmacy":"%s","transport":"%s","dataplug":"%s","powerhub":"%s","hospital":"%s","school_new":"%s"}' \
   "$MUM" "$(addr ngozi)" "$(addr tunde)" "$(addr chidi)" "$(addr agent)" "$(addr school)" "$(addr market)" \
   "$(addr pharmacy)" "$(addr transport)" "$(addr dataplug)" "$(addr powerhub)" "$(addr hospital)" "$(addr school_new)")
+# The installed vault Wasm: "Start a vault" in the app makes new vaults from it.
+WASM_HASH=$(sha256sum "$WASM" | cut -d' ' -f1)
 cat > app/.env.local <<ENV
 VITE_VAULT_ID=$VAULT
 VITE_ADDRESS_BOOK=$BOOK
+VITE_VAULT_WASM_HASH=$WASM_HASH
 ENV
 cat > agent/.env <<ENV
 VAULT_ID=$VAULT

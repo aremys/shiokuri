@@ -69,7 +69,7 @@ export function useVault() {
         if (!meta.quiet)
           setOutcome({
             ok: false,
-            title: "Blocked by the vault",
+            title: err ? "Blocked by the vault" : "Didn't go through",
             code: err?.code,
             error: err?.name ?? "Error",
             human: err?.message ?? String((e as Error)?.message ?? e),

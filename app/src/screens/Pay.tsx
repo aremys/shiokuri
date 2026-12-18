@@ -4,7 +4,7 @@ import { AlertTriangle, Check, Fingerprint, GraduationCap, UserRoundX } from "lu
 import type { VaultState } from "../lib/types";
 import { config } from "../lib/config";
 import { ngn, usd } from "../lib/format";
-import { PLACES, keyOf, label } from "../lib/people";
+import { NAMES, PLACES, keyOf, label } from "../lib/people";
 import { Button, cn, haptic } from "../components/ui";
 import { IconTile, PLACE_ICONS } from "../components/icons";
 import { Seal } from "../components/Seal";
@@ -132,7 +132,7 @@ export function PayForm({ mode, s, busy, onSubmit }: { mode: Mode; s: VaultState
       {mode === "spend" && (
         <>
           <h4 className="mb-1 mt-6 text-[15px] font-bold">What is it for?</h4>
-          <p className="mb-2.5 text-[13px] leading-snug text-muted">Saved with the payment on Stellar, so Auntie Ngozi can see where her money went.</p>
+          <p className="mb-2.5 text-[13px] leading-snug text-muted">Saved with the payment on Stellar, so {NAMES.sender} can see where the money went.</p>
           <div className="flex flex-wrap gap-2">
             {PURPOSES.map((p) => {
               const sel = !own && purpose === p;

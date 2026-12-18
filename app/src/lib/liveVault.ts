@@ -5,7 +5,7 @@
 // - Sender and guardians sign with Stellar Wallets Kit.
 // - The agent never signs here; it runs as its own process (see /agent).
 
-import { contract } from "@stellar/stellar-sdk";
+import { Asset, contract } from "@stellar/stellar-sdk";
 import { config, DECIMALS, passkeysEnabled } from "./config";
 import { addressOf } from "./people";
 import {
@@ -100,6 +100,7 @@ export class LiveVault implements VaultApi {
     const req = s.request[0];
     return {
       sender: s.sender,
+      token: s.token,
       beneficiary: s.beneficiary,
       allowance: fromUnits(s.allowance),
       dailyLimit: fromUnits(s.daily_limit),
@@ -129,6 +130,33 @@ export class LiveVault implements VaultApi {
         note: String(p.note ?? ""),
       })),
     };
+  }
+
+  /** Add money from the connected wallet into one part of the vault. */
+  fund(target: string, amount: number) {
+    const t =
+      target === "allowance"
+        ? { tag: "Allowance", values: undefined }
+        : target === "emergency"
+          ? { tag: "Emergency", values: undefined }
+          : { tag: "Pot", values: [target] };
+    return this.send("sender", (c) => c.fund({ from: c.options.publicKey, target: t, amount: toUnits(amount) }));
+  }
+
+  /** The connected wallet's balance of the vault's token, from Horizon. */
+  async walletBalance(): Promise<number | null> {
+    try {
+      const [who, s] = await Promise.all([walletAddress(), this.state()]);
+      const res = await fetch(`${config.horizonUrl}/accounts/${who}`);
+      if (!res.ok) return 0;
+      const acct = await res.json();
+      const line = (acct.balances as { asset_type: string; asset_code?: string; asset_issuer?: string; balance: string }[]).find(
+        (b) => b.asset_code && b.asset_issuer && new Asset(b.asset_code, b.asset_issuer).contractId(config.networkPassphrase) === s.token,
+      );
+      return line ? Number(line.balance) : 0;
+    } catch {
+      return null;
+    }
   }
 
   spend(to: string, amount: number, note: string) {

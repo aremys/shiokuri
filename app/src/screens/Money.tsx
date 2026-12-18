@@ -4,7 +4,7 @@ import type { VaultState } from "../lib/types";
 import type { useVault } from "../lib/useVault";
 import { vault } from "../lib/vault";
 import { ngn, usd } from "../lib/format";
-import { label } from "../lib/people";
+import { customVault, label, NAMES } from "../lib/people";
 import { Badge, Button, Group, Meter, Row, Section } from "../components/ui";
 import { Seal, SEALS, type SealKind } from "../components/Seal";
 import { GrowRow, fmtDate } from "./Grow";
@@ -40,6 +40,7 @@ export function MoneyScreen({
   onStopGrow,
   onFamily,
   onBills,
+  onAdd,
 }: {
   s: VaultState;
   v: V;
@@ -49,6 +50,7 @@ export function MoneyScreen({
   onStopGrow: () => void;
   onFamily: () => void;
   onBills: () => void;
+  onAdd: (target: string) => void;
 }) {
   const [limit, setLimit] = useState(s.dailyLimit);
   const school = s.pots.find((p) => p.name === "school");
@@ -57,7 +59,7 @@ export function MoneyScreen({
   const saveLimit = () =>
     v.run(
       "limit",
-      { kind: "fund", title: `Daily allowance set to ${ngn(limit)}`, okTitle: "Rule changed", okSub: `Mama Ada can now spend up to ${ngn(limit)} a day.` },
+      { kind: "fund", title: `Daily allowance set to ${ngn(limit)}`, okTitle: "Rule changed", okSub: `${NAMES.mum} can now spend up to ${ngn(limit)} a day.` },
       () => vault.setDailyLimit(limit),
     );
 
@@ -76,7 +78,12 @@ export function MoneyScreen({
           <Meter value={s.spentToday} max={s.dailyLimit} />
         </div>
         {isSender && (
-          <div className="mt-4 rounded-[18px] bg-washi p-3">
+          <Button size="md" variant="outline" className="mt-4 w-full" onClick={() => onAdd("allowance")}>
+            Add to the allowance
+          </Button>
+        )}
+        {isSender && (
+          <div className="mt-3 rounded-[18px] bg-washi p-3">
             <p className="mb-2 text-[13px] font-semibold">Change the daily limit</p>
             <div className="flex items-center gap-3">
               <button aria-label="Lower the limit" onClick={() => setLimit((l) => Math.max(1, l - 1))} className="grid h-10 w-10 place-items-center rounded-full bg-paper ring-1 ring-line">
@@ -105,9 +112,13 @@ export function MoneyScreen({
             </Badge>
             {!!school.due && <Badge>Due {fmtDate(school.due)}</Badge>}
           </div>
-          {role === "mum" && (
+          {role === "mum" ? (
             <Button size="md" variant="ink" className="mt-4 w-full" onClick={onPaySchool}>
               Pay school fees
+            </Button>
+          ) : (
+            <Button size="md" variant="outline" className="mt-4 w-full" onClick={() => onAdd("school")}>
+              Add to school fees
             </Button>
           )}
           <GrowRow pot={school} s={s} onStart={onGrow} onStop={onStopGrow} busy={v.busy === "stopgrow"} />
@@ -116,7 +127,12 @@ export function MoneyScreen({
       )}
 
       <Bucket seal="emergency" title="Emergency fund" rule={`Opens only when ${s.threshold} of ${s.guardians.length} relatives approve. No one person can take it.`} amount={s.emergency}>
-        <Button size="md" variant="outline" className="mt-4 w-full" onClick={onFamily}>
+        {isSender && (
+          <Button size="md" variant="outline" className="mt-4 w-full" onClick={() => onAdd("emergency")}>
+            Add to the emergency fund
+          </Button>
+        )}
+        <Button size="md" variant="outline" className={isSender ? "mt-2 w-full" : "mt-4 w-full"} onClick={onFamily}>
           {s.request ? `See the request, ${s.request.approvals.length} of ${s.threshold} approved` : role === "mum" ? "Ask family for help" : "See guardians"}
         </Button>
       </Bucket>
@@ -134,15 +150,15 @@ export function MoneyScreen({
 
       <Section title="Where the money went">
         <p className="-mt-1 mb-2.5 px-1 text-[13px] leading-snug text-muted">
-          The last 30 payments out of the vault, kept on Stellar. Mama Ada's allowance payments say what they were for.
+          The last 30 payments out of the vault, kept on Stellar. {NAMES.mum}'s allowance payments say what they were for.
         </p>
         <PaymentRecord payments={s.payments} />
       </Section>
 
       <Section title="Who's involved">
         <Group>
-          <Row title="Mama Ada" sub="Receives the money and spends it under the rules" trailing={<Badge>Lagos</Badge>} />
-          <Row title="Auntie Ngozi" sub="Sends money and sets the rules" trailing={<Badge>London</Badge>} />
+          <Row title={NAMES.mum} sub="Receives the money and spends it under the rules" trailing={customVault ? undefined : <Badge>Lagos</Badge>} />
+          <Row title={NAMES.sender} sub="Sends money and sets the rules" trailing={customVault ? undefined : <Badge>London</Badge>} />
           <Row title="Family guardians" sub={s.guardians.map(label).join(", ")} trailing={<Badge>{`${s.threshold} of ${s.guardians.length}`}</Badge>} />
         </Group>
       </Section>

@@ -5,12 +5,11 @@ import type { VaultState } from "../lib/types";
 import type { useVault } from "../lib/useVault";
 import { vault } from "../lib/vault";
 import { ngn } from "../lib/format";
-import { label, PEOPLE } from "../lib/people";
+import { NAMES, PEOPLE, keyOf, label } from "../lib/people";
 import { Badge, Button, Group, Meter, Section, cn } from "../components/ui";
 import { IconTile } from "../components/icons";
 import { Seal } from "../components/Seal";
 
-const FAMILY = [PEOPLE.uncle, PEOPLE.sender, PEOPLE.brother];
 const initials = (n: string) =>
   n
     .split(" ")
@@ -21,6 +20,11 @@ const initials = (n: string) =>
 /** Emergency fund: Mum asks, any 2 of 3 relatives approve, money moves. */
 export function FamilyScreen({ s, v, role }: { s: VaultState; v: ReturnType<typeof useVault>; role: "mum" | "sender" }) {
   const req = s.request;
+  // The vault's own guardians, named from the address book.
+  const family = s.guardians.map((g) => {
+    const known = Object.values(PEOPLE).find((p) => p.id === keyOf(g));
+    return { id: g, name: label(g), place: known?.place ?? "Guardian" };
+  });
   const [amt, setAmt] = useState(150);
 
   const ask = () =>
@@ -87,7 +91,7 @@ export function FamilyScreen({ s, v, role }: { s: VaultState; v: ReturnType<type
               </Button>
             </div>
           ) : (
-            <p className="px-1 text-[14px] text-muted">When Mama Ada asks for emergency money, the request shows up here for the family to approve.</p>
+            <p className="px-1 text-[14px] text-muted">When {NAMES.mum} asks for emergency money, the request shows up here for the family to approve.</p>
           )}
         </Section>
       ) : (
@@ -111,7 +115,7 @@ export function FamilyScreen({ s, v, role }: { s: VaultState; v: ReturnType<type
 
       <Section title="Family guardians">
         <Group>
-          {FAMILY.map((p) => {
+          {family.map((p) => {
             const approved = req?.approvals.includes(p.id);
             return (
               <div key={p.id} className="flex items-center gap-3.5 px-4 py-3.5">

@@ -5,13 +5,16 @@ import { useVault } from "./lib/useVault";
 import { vault } from "./lib/vault";
 import { isLive } from "./lib/config";
 import { ngn } from "./lib/format";
-import { label, PLACES } from "./lib/people";
+import { NAMES, label, PLACES } from "./lib/people";
 import { Home, ActivityList } from "./screens/Home";
 import { MoneyScreen } from "./screens/Money";
 import { BillsScreen } from "./screens/Bills";
 import { FamilyScreen } from "./screens/Family";
 import { PayForm } from "./screens/Pay";
 import { GrowRisks } from "./screens/Grow";
+import { AddMoneyForm } from "./screens/AddMoney";
+import { StartVault } from "./screens/Start";
+import { Receive } from "./screens/Receive";
 import { Welcome, HelpContent, welcomeSeen } from "./screens/Welcome";
 import { OutcomeOverlay } from "./components/OutcomeOverlay";
 import { Seal, type SealKind } from "./components/Seal";
@@ -38,6 +41,14 @@ const TRY: { seal: SealKind; t: string; d: string }[] = [
   { seal: "grow", t: "Grow it while it waits", d: "Money, school fees, Grow it while it waits. Read the risks, then watch it earn." },
 ];
 
+const initials = (n: string) =>
+  n
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
 const greeting = () => {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
@@ -51,6 +62,20 @@ export default function App() {
   const [growOpen, setGrowOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [addTo, setAddTo] = useState<string | null>(null);
+  // ?start opens "Start a vault", ?receive opens "Get your address".
+  const [flow, setFlowState] = useState<null | "start" | "receive">(() => {
+    const q = new URLSearchParams(location.search);
+    return q.has("start") ? "start" : q.has("receive") ? "receive" : null;
+  });
+  const setFlow = (f: null | "start" | "receive") => {
+    setFlowState(f);
+    const url = new URL(location.href);
+    url.searchParams.delete("start");
+    url.searchParams.delete("receive");
+    if (f) url.searchParams.set(f, "");
+    history.replaceState(null, "", url.toString().replace(/=(&|$)/, "$1"));
+  };
   const [welcome, setWelcome] = useState(() => !welcomeSeen());
   const s = v.state;
   const mainRef = useRef<HTMLElement>(null);
@@ -67,6 +92,20 @@ export default function App() {
       "pay",
       { kind: isSchool ? "pot" : "spend", title: isSchool ? `School fees to ${place}` : `Paid ${place}`, amount, note: note || undefined, okTitle: `${ngn(amount)} sent`, okSub: note ? `to ${place}, for ${note.toLowerCase()}` : `to ${place}` },
       () => (isSchool ? vault.payPot("school", to, amount) : vault.spend(to, amount, note)),
+    );
+  }
+  async function addMoney(target: string, amount: number, partName: string) {
+    setAddTo(null);
+    await v.run(
+      "fund",
+      {
+        kind: "fund",
+        title: `Added to ${partName.toLowerCase()}`,
+        amount,
+        okTitle: `${ngn(amount)} added`,
+        okSub: target === "school" ? `to school fees. It can only be paid to the school.` : `to the ${partName.toLowerCase()}.`,
+      },
+      () => vault.fund(target, amount),
     );
   }
   async function startGrowing() {
@@ -113,6 +152,14 @@ export default function App() {
           ))}
         </div>
         <p className="mt-4 text-[13.5px] text-muted">{isLive ? "Live on Stellar testnet." : "Demo mode, with the same rules as the testnet contract."}</p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Button size="md" variant="ink" onClick={() => setFlow("start")}>
+            Start a real vault on testnet
+          </Button>
+          <Button size="md" variant="outline" onClick={() => setFlow("receive")}>
+            Get an address to receive
+          </Button>
+        </div>
       </aside>
 
       {/* Phone */}
@@ -120,9 +167,9 @@ export default function App() {
         <div className="relative flex h-full flex-col overflow-hidden bg-washi lg:rounded-[44px]">
           <header className="flex items-center justify-between gap-3 px-4 pb-2 pt-[max(env(safe-area-inset-top),16px)] lg:pt-6">
             <motion.button whileTap={{ scale: 0.96 }} onClick={switchRole} aria-label="Switch person" className="flex items-center gap-2.5 rounded-full bg-paper py-1.5 pl-1.5 pr-3.5 ring-1 ring-line">
-              <span className={cn("grid h-8 w-8 place-items-center rounded-full text-[12px] font-bold text-white", role === "mum" ? "bg-shu" : "bg-ink")}>{role === "mum" ? "MA" : "AN"}</span>
+              <span className={cn("grid h-8 w-8 place-items-center rounded-full text-[12px] font-bold text-white", role === "mum" ? "bg-shu" : "bg-ink")}>{initials(role === "mum" ? NAMES.mum : NAMES.sender)}</span>
               <span className="text-left leading-tight">
-                <span className="block text-[13.5px] font-semibold">{role === "mum" ? "Mama Ada" : "Auntie Ngozi"}</span>
+                <span className="block text-[13.5px] font-semibold">{role === "mum" ? NAMES.mum : NAMES.sender}</span>
                 <span className="block text-[11.5px] text-muted">{role === "mum" ? "Receives" : "Sends"}</span>
               </span>
               <ArrowLeftRight size={14} className="ml-1 text-muted" />
@@ -134,7 +181,7 @@ export default function App() {
 
           <div className="px-5 pb-4 pt-3">
             <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em]">
-              {tab === "home" ? `${greeting()}, ${role === "mum" ? "Mama Ada" : "Ngozi"}` : TITLES[tab]}
+              {tab === "home" ? `${greeting()}, ${role === "mum" ? NAMES.mum : NAMES.senderShort}` : TITLES[tab]}
             </h1>
           </div>
 
@@ -169,6 +216,7 @@ export default function App() {
                       onBills={() => go("bills")}
                       onMoney={() => go("money")}
                       onActivity={() => setActivityOpen(true)}
+                      onAddMoney={() => setAddTo("allowance")}
                     />
                   )}
                   {tab === "money" && (
@@ -181,6 +229,7 @@ export default function App() {
                       onStopGrow={stopGrowing}
                       onFamily={() => go("family")}
                       onBills={() => go("bills")}
+                      onAdd={(t) => setAddTo(t)}
                     />
                   )}
                   {tab === "bills" && <BillsScreen s={s} v={v} role={role} />}
@@ -215,11 +264,24 @@ export default function App() {
               <GrowRisks pot={s.pots.find((p) => p.name === "school")!} busy={v.busy === "grow"} onConfirm={startGrowing} />
             </Sheet>
           )}
+          {s && (
+            <Sheet open={!!addTo} onClose={() => setAddTo(null)} title="Add money" sub="From your Stellar wallet into the vault. Each part keeps its rule.">
+              {addTo && <AddMoneyForm s={s} start={addTo} busy={v.busy === "fund"} onSubmit={addMoney} />}
+            </Sheet>
+          )}
           <Sheet open={helpOpen} onClose={() => setHelpOpen(false)} title="How Shiokuri works" sub="Money sent home, split into parts. Each part has one rule.">
             <HelpContent
               onReplay={() => {
                 setHelpOpen(false);
                 setWelcome(true);
+              }}
+              onStart={() => {
+                setHelpOpen(false);
+                setFlow("start");
+              }}
+              onReceive={() => {
+                setHelpOpen(false);
+                setFlow("receive");
               }}
             />
           </Sheet>
@@ -228,7 +290,11 @@ export default function App() {
           </Sheet>
 
           <OutcomeOverlay outcome={v.outcome} onClose={() => v.setOutcome(null)} />
-          <Welcome open={welcome} onClose={() => setWelcome(false)} />
+          <Welcome open={welcome && !flow} onClose={() => setWelcome(false)} />
+          <AnimatePresence>
+            {flow === "start" && <StartVault key="start" onClose={() => setFlow(null)} />}
+            {flow === "receive" && <Receive key="receive" onClose={() => setFlow(null)} />}
+          </AnimatePresence>
         </div>
       </div>
 

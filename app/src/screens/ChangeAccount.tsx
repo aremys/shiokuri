@@ -7,14 +7,14 @@ import type { Pot, VaultState } from "../lib/types";
 import type { useVault } from "../lib/useVault";
 import { vault } from "../lib/vault";
 import { CHANGE_HOUR, isLive } from "../lib/config";
-import { label, PEOPLE } from "../lib/people";
+import { label, NAMES, PEOPLE } from "../lib/people";
 import { Button, Meter, Sheet, cn } from "../components/ui";
 
 type V = ReturnType<typeof useVault>;
 const WAIT_HOURS = 48;
 
 const nameOf = (who: string) =>
-  who === "mum" ? "Mama Ada" : who === "sender" ? "Auntie Ngozi" : label(who);
+  who === "mum" ? NAMES.mum : who === "sender" ? NAMES.sender : label(who);
 
 function useNow() {
   const [now, setNow] = useState(() => Date.now() / 1000);
@@ -96,7 +96,7 @@ export function ChangeAccount({ s, v, role, pot }: { s: VaultState; v: V; role: 
             </div>
             <ol className="mt-3">
               <Step done={false} active title="You propose the new account" />
-              <Step done={false} title="Someone else in the family approves" sub="Mama Ada, Auntie Ngozi or a guardian. Not the person who proposed it." />
+              <Step done={false} title="Someone else in the family approves" sub={`${NAMES.mum}, ${NAMES.sender} or a guardian. Not the person who proposed it.`} />
               <Step done={false} title="A 48-hour wait" sub="Everyone can see the change. Anyone can cancel it, for example after calling the school." />
               <Step done={false} title="The new account takes over" sub="Until then, fees can still only go to the old account." />
             </ol>

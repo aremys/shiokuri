@@ -62,6 +62,19 @@ cd app && npm install && npm run dev
 
 Open http://localhost:5173. With no vault configured the app runs in **demo mode**: an in-browser copy of the vault with the same rules, same order of checks and same error codes as the contract (`app/src/lib/demoVault.ts`). The panel on the right walks through five ways to try to break it.
 
+## How money goes in, and who can use it
+
+**The public demo** ([shiokuri.vercel.app](https://shiokuri.vercel.app)) needs no wallet and no sign-up. The money is pretend and stays in your browser, but every rule is the same as the contract's.
+
+**A real vault on Stellar testnet** takes no command line:
+
+1. **The person receiving** opens `shiokuri.vercel.app/?receive` on their phone and taps **Create my fingerprint wallet**. That makes a passkey smart account with no app, seed phrase or XLM needed. They send the address it shows to the sender.
+2. **The sender** opens **Help → Start a vault** (or `/?start`) and connects a Stellar wallet (Freighter, xBull, …). They enter who receives, the daily limit, the school's address and due date, and 1–5 relatives who guard the emergency fund. One signature deploys the vault from the installed contract Wasm, and a second locks the school fees.
+3. The app gives a **family link** (`?vault=C…`) that opens the vault on any phone with everyone's names. Each person signs with their own wallet or fingerprint, so nobody can act as someone else.
+4. **Money goes in** with **Add money**: the sender picks a part (allowance, school fees, emergency) and an amount, then signs in their wallet. This calls `fund(from, target, amount)`. New vaults hold Circle's testnet USDC, which is free from [faucet.circle.com](https://faucet.circle.com).
+
+Not built yet: buying USDC with a bank card or transfer, and cashing out to naira. On Stellar these go through licensed anchors (SEP-24), so the sender would pay in pounds and the vault would receive USDC.
+
 ## Test the fingerprint on your phone
 
 Passkeys need a secure (https) page, so a plain LAN address won't work on a phone. This opens a temporary https link to your laptop and prints a QR code:

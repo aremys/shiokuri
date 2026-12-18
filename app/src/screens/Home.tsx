@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { motion } from "motion/react";
-import { Bot, GraduationCap, HeartHandshake, Send, SlidersHorizontal } from "lucide-react";
+import { Bot, GraduationCap, HeartHandshake, Plus, Send } from "lucide-react";
 import type { Activity, Payment, VaultState } from "../lib/types";
 import { ngn, usd, ago } from "../lib/format";
-import { label } from "../lib/people";
+import { label, NAMES } from "../lib/people";
 import { config } from "../lib/config";
 import { Badge, Button, Group, Meter, Row, Section, Ticker, cn } from "../components/ui";
 import { ACTIVITY_ICONS, IconTile } from "../components/icons";
@@ -22,6 +22,7 @@ export function Home({
   onBills,
   onMoney,
   onActivity,
+  onAddMoney,
 }: {
   s: VaultState;
   role: Role;
@@ -32,6 +33,7 @@ export function Home({
   onBills: () => void;
   onMoney: () => void;
   onActivity: () => void;
+  onAddMoney: () => void;
 }) {
   const leftToday = Math.max(0, Math.min(s.dailyLimit - s.spentToday, s.allowance));
   const school = s.pots.find((p) => p.name === "school");
@@ -53,7 +55,7 @@ export function Home({
           送
         </div>
         <div className="flex items-center justify-between">
-          <p className="text-[14px] font-medium text-white/65">{role === "mum" ? "You can spend today" : "In Mama Ada's vault"}</p>
+          <p className="text-[14px] font-medium text-white/65">{role === "mum" ? "You can spend today" : `In ${NAMES.mum}'s vault`}</p>
           <button
             onClick={() => setCurrency((c) => (c === "ngn" ? "usd" : "ngn"))}
             className="rounded-full bg-white/10 px-3 py-1 text-[12px] font-semibold text-white/85"
@@ -78,8 +80,8 @@ export function Home({
         ) : (
           <p className="mt-2 text-[13px] text-white/55">Held by the vault on Stellar, under the rules you set.</p>
         )}
-        <Button variant="white" icon={role === "mum" ? Send : SlidersHorizontal} className="mt-5 w-full" onClick={role === "mum" ? onSend : onMoney}>
-          {role === "mum" ? "Send money" : "See and change the rules"}
+        <Button variant="white" icon={role === "mum" ? Send : Plus} className="mt-5 w-full" onClick={role === "mum" ? onSend : onAddMoney}>
+          {role === "mum" ? "Send money" : "Add money"}
         </Button>
       </motion.div>
 
@@ -102,7 +104,7 @@ export function Home({
 
       {role === "mum" && <FingerprintCard beneficiary={s.beneficiary} />}
 
-      <Section title={role === "mum" ? "What would you like to do?" : "Mama Ada's money"}>
+      <Section title={role === "mum" ? "What would you like to do?" : `${NAMES.mum}'s money`}>
         <Group>
           <Row
             onClick={onSchool}
