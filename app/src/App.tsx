@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeftRight, Bot, CircleHelp, House, Users, Wallet, type LucideIcon } from "lucide-react";
 import { useVault } from "./lib/useVault";
@@ -53,6 +53,11 @@ export default function App() {
   const [activityOpen, setActivityOpen] = useState(false);
   const [welcome, setWelcome] = useState(() => !welcomeSeen());
   const s = v.state;
+  const mainRef = useRef<HTMLElement>(null);
+  // A new tab or person always starts at the top.
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [tab, role]);
 
   async function submitPay(to: string, amount: number) {
     const place = PLACES[to]?.name ?? label(to);
@@ -133,7 +138,7 @@ export default function App() {
             </h1>
           </div>
 
-          <main className="no-scrollbar flex-1 overflow-y-auto">
+          <main ref={mainRef} className="no-scrollbar flex-1 overflow-y-auto">
             {!s ? (
               v.loadError ? (
                 <div className="m-4 rounded-[22px] bg-shu-soft p-5 text-[14px] text-shu">
