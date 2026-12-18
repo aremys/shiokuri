@@ -44,9 +44,12 @@ export class LiveVault implements VaultApi {
   /** Build, simulate (fails fast on rule violations), sign, send. */
   private async send(role: Role, build: (c: Raw) => Promise<Raw>): Promise<TxResult> {
     try {
-      if (role === "mum" && passkeysEnabled) {
+      if (role === "mum" && passkeysEnabled && (await this.beneficiary()).startsWith("C")) {
+        // Mum's wallet is a passkey smart account: build + simulate with no
+        // source account; the kit signs her auth entry with her fingerprint,
+        // re-simulates, and the relayer submits and pays the fee.
         const kit = await getPasskeyKit();
-        const tx = await build(await this.client(kit.contractId));
+        const tx = await build(await this.client());
         const res = await kit.signAndSubmit(tx);
         if (!res.success) asVaultError(new Error(res.error?.message));
         return { hash: res.hash };
@@ -60,6 +63,12 @@ export class LiveVault implements VaultApi {
     } catch (e) {
       asVaultError(e);
     }
+  }
+
+  private _beneficiary?: string;
+  private async beneficiary(): Promise<string> {
+    this._beneficiary ??= (await this.state()).beneficiary;
+    return this._beneficiary;
   }
 
   async state(): Promise<VaultState> {

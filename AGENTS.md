@@ -13,7 +13,7 @@
 
 ## Environment variables (no secrets in the repo)
 - app/.env.local: VITE_VAULT_ID, VITE_ADDRESS_BOOK (written by deploy.sh); optional VITE_NGN_RATE,
-  VITE_ACCOUNT_WASM_HASH, VITE_WEBAUTHN_VERIFIER, VITE_RELAYER_URL for passkeys
+  VITE_ACCOUNT_WASM_HASH, VITE_WEBAUTHN_VERIFIER, VITE_RELAYER_URL for passkeys (default to SDF testnet)
 - agent/.env: VAULT_ID, TOKEN_ID, AGENT_SECRET (testnet key), DATAPLUG_ADDRESS, POWERHUB_ADDRESS, ROGUE_ADDRESS
 
 ## Layout

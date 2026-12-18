@@ -37,9 +37,12 @@ usdc_bal() { stellar contract invoke --id "$TOKEN" --source "$P-sender" $NET -- 
 if [ "$(usdc_bal)" -ge $((390 * USD)) ]; then
   echo "  already has test USDC, skipping the borrow"
 else
-  stellar contract invoke --id "$POOL" --source "$P-sender" $NET -- submit \
-    --from "$(addr sender)" --spender "$(addr sender)" --to "$(addr sender)" \
-    --requests "[{\"request_type\":2,\"address\":\"$XLM\",\"amount\":\"$((8000 * USD))\"},{\"request_type\":4,\"address\":\"$TOKEN\",\"amount\":\"$((400 * USD))\"}]" >/dev/null
+  BORROW="{\"request_type\":4,\"address\":\"$TOKEN\",\"amount\":\"$((400 * USD))\"}"
+  COLLAT="{\"request_type\":2,\"address\":\"$XLM\",\"amount\":\"$((8000 * USD))\"}"
+  sub() { stellar contract invoke --id "$POOL" --source "$P-sender" $NET -- submit \
+    --from "$(addr sender)" --spender "$(addr sender)" --to "$(addr sender)" --requests "$1" >/dev/null; }
+  # First run: post XLM collateral and borrow. Later runs: borrow against the collateral already there.
+  sub "[$COLLAT,$BORROW]" 2>/dev/null || sub "[$BORROW]"
 fi
 echo "  sender USDC: $(usdc_bal)"
 

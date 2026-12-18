@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ExternalLink, ShieldX } from "lucide-react";
+import { Check, ExternalLink, Fingerprint, ShieldX } from "lucide-react";
 import type { Outcome } from "../lib/useVault";
 import { config, isLive } from "../lib/config";
 import { Button } from "./ui";
@@ -28,11 +28,26 @@ export function OutcomeOverlay({ outcome, onClose }: { outcome: Outcome | null; 
               transition={{ delay: 0.08, type: "spring", stiffness: 400, damping: 15 }}
               className={`mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full ${outcome.ok ? "bg-matcha text-white" : "bg-shu text-white"}`}
             >
-              {outcome.ok ? <Check size={32} strokeWidth={3} /> : <ShieldX size={30} strokeWidth={2.5} />}
+              {outcome.ok ? (
+                <Check size={32} strokeWidth={3} />
+              ) : outcome.kind === "fingerprint" ? (
+                <Fingerprint size={30} strokeWidth={2.2} />
+              ) : (
+                <ShieldX size={30} strokeWidth={2.5} />
+              )}
             </motion.div>
             <h3 className="text-xl font-extrabold">{outcome.title}</h3>
             {outcome.ok ? (
-              outcome.sub && <p className="mt-1 text-[14px] text-muted">{outcome.sub}</p>
+              <>
+                {outcome.sub && <p className="mt-1 text-[14px] text-muted">{outcome.sub}</p>}
+                {outcome.fingerprint && (
+                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-matcha-soft px-3 py-1.5 text-[12px] font-semibold text-matcha">
+                    <Fingerprint size={14} /> Approved with your fingerprint
+                  </div>
+                )}
+              </>
+            ) : outcome.kind === "fingerprint" ? (
+              <p className="mt-1 text-[14px] text-muted">{outcome.human}</p>
             ) : (
               <>
                 <p className="mt-1 text-[14px] text-muted">{outcome.human}</p>

@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { motion } from "motion/react";
-import { ArrowUpRight, Bot, GraduationCap, HeartPulse, Lock, Send, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Bot, Fingerprint, GraduationCap, HeartPulse, Lock, Send, ShieldCheck } from "lucide-react";
 import type { Activity, VaultState } from "../lib/types";
 import { ngn, usd, ago } from "../lib/format";
 import { label, PLACES, keyOf } from "../lib/people";
 import { config } from "../lib/config";
 import { Badge, Button, Card, Meter, SectionTitle, Ticker, cn } from "../components/ui";
 import { GrowRow } from "./Grow";
+import { FingerprintCard } from "./FingerprintCard";
 
 export function Home({
   s,
@@ -78,6 +79,8 @@ export function Home({
           ))}
         </div>
       </motion.div>
+
+      <FingerprintCard beneficiary={s.beneficiary} />
 
       <div className="mt-3 flex items-center justify-between px-1 text-[12px] text-muted">
         <span>
@@ -268,7 +271,9 @@ export function PayForm({
       <Button className="mt-5 w-full" loading={busy} onClick={() => onSubmit(to, amt)}>
         {busy ? "Confirming on Stellar…" : `Pay ${ngn(amt)}`}
       </Button>
-      <p className="mt-2 text-center text-[11px] text-muted">Confirm with your fingerprint</p>
+      <p className="mt-2 flex items-center justify-center gap-1 text-center text-[11px] text-muted">
+        <Fingerprint size={12} /> You'll confirm with your fingerprint
+      </p>
     </div>
   );
 }

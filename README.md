@@ -28,6 +28,13 @@ The sender (say, Auntie Ngozi in London) funds a family **vault** and sets the r
 | 🤖 **Agent on a leash** | `agent_pay` works only to allow-listed merchants and under the agent's own daily cap. Mum or the sender can `revoke_agent` instantly |
 | 🌱 **Grow while it waits** (opt-in) | Mum can choose `grow_pot`: the pot is lent to a **Blend** pool until 7 days before it's due, then `unlock` brings it home. Interest goes to her allowance. Off by default, and the app shows the risks before she can turn it on |
 
+## 🫆 Mum's fingerprint
+
+Nothing leaves Mum's side of the vault without her fingerprint.
+
+- **Live (testnet):** Mum's wallet is a Stellar **smart account secured by a passkey** (Smart Account Kit, SDF's testnet deployments). Tap *Set up* in the app; Windows Hello, Touch ID or a phone fingerprint creates it. SDF's testnet relayer pays the fees, so she never needs XLM or a seed phrase. Deploy the vault with her address: `MUM_ADDRESS=C... ./scripts/deploy-grow.sh`. From then on every payment, school fee, grow and SOS is signed with her fingerprint. The vault needs no changes, because every check is plain `require_auth`.
+- **Public demo:** a real device passkey approves Mum's actions. Cancel it and nothing moves ("Not approved"). Devices without a fingerprint, face or PIN unlock skip the check so the demo still works.
+
 **Who it's for:** diaspora families who already send money home every month, and the people at home who receive it. It doesn't ask them to learn crypto: amounts show in naira, and Mum's wallet can be a passkey.
 
 ## Quick look (no wallet needed)
@@ -148,7 +155,7 @@ The twist is **who pays**. In plain x402 the agent pays from its own wallet, so 
 | Contract on testnet: deploy, rules, pot payment, agent payments, 2-of-3 release, blocked calls | ✅ Run on testnet, hashes above |
 | App live mode (read state, spend, pay pot, emergency, rules) | 🟡 Written against the contract spec; wallet signing in the browser not yet tested on testnet |
 | Agent + x402-style merchants | ✅ Run on testnet: 2 bills paid and verified on-chain, 2 refused |
-| Passkey login for Mum | 🟡 Wired with Smart Account Kit; needs the kit's testnet IDs in `.env` and `MUM_ADDRESS` set to the smart account |
+| Mum's fingerprint | ✅ Demo: real device passkey gates every Mum action (tested with Chrome's virtual authenticator: approve, cancel, no-sensor). 🟡 Live: Smart Account Kit wallet + SDF relayer wired with SDF's testnet IDs; run *Set up* then `MUM_ADDRESS=C... ./scripts/deploy-grow.sh` |
 | Naira rate | 🟡 Fixed demo rate (`VITE_NGN_RATE`); a Reflector oracle feed is planned |
 | Funding from other chains (Circle CCTP) | ⏳ Roadmap |
 | Opt-in yield on pots (Blend) | ✅ Contract + 5 tests against Blend's real pool code; app option with risk sheet; ✅ run on testnet against Blend's v2.1 pool, hashes above |

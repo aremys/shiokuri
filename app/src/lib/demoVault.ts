@@ -4,6 +4,10 @@
 
 import { VaultError, type Role, type TxResult, type VaultApi, type VaultState } from "./types";
 import { GUARDIANS } from "./people";
+import { approveWithFingerprint } from "./fingerprint";
+
+/** How the last Mum action was approved (shown in the success message). */
+export const approval: { last: "approved" | "unavailable" | null } = { last: null };
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -56,6 +60,12 @@ export class DemoVault implements VaultApi {
     return {};
   }
 
+  /** Mum's fingerprint, asked before the rules run (like signing on-chain). */
+  private async mum<T>(fn: () => Promise<T>): Promise<T> {
+    approval.last = await approveWithFingerprint();
+    return fn();
+  }
+
   private positive(n: number) {
     if (!(n > 0)) throw new VaultError(1);
   }
@@ -71,17 +81,17 @@ export class DemoVault implements VaultApi {
   }
 
   spend(_to: string, amount: number) {
-    return this.tx(() => {
+    return this.mum(() => this.tx(() => {
       this.positive(amount);
       if (this.s.spentToday + amount > this.s.dailyLimit) throw new VaultError(3);
       if (amount > this.s.allowance) throw new VaultError(2);
       this.s.spentToday += amount;
       this.s.allowance -= amount;
-    });
+    }));
   }
 
   payPot(name: string, to: string, amount: number) {
-    return this.tx(() => {
+    return this.mum(() => this.tx(() => {
       this.positive(amount);
       const pot = this.s.pots.find((p) => p.name === name);
       if (!pot) throw new VaultError(4);
@@ -89,7 +99,7 @@ export class DemoVault implements VaultApi {
       if (amount > pot.balance) throw new VaultError(2);
       if (pot.supplied > 0) this.bringHome(name);
       pot.balance -= amount;
-    });
+    }));
   }
 
   agentPay(merchant: string, amount: number) {
@@ -105,11 +115,12 @@ export class DemoVault implements VaultApi {
     });
   }
 
-  revokeAgent(_by: Role) {
-    return this.tx(() => {
+  revokeAgent(by: Role) {
+    const run = () => this.tx(() => {
       if (!this.s.agent) throw new VaultError(6);
       this.s.agent = null;
     });
+    return by === "mum" ? this.mum(run) : run();
   }
 
   setAgent(agent: string, dailyLimit: number, merchants: string[]) {
@@ -127,7 +138,7 @@ export class DemoVault implements VaultApi {
   }
 
   growPot(name: string) {
-    return this.tx(() => {
+    return this.mum(() => this.tx(() => {
       const pot = this.s.pots.find((p) => p.name === name);
       if (!pot) throw new VaultError(4);
       if (!pot.due || now() + 7 * 86400 >= pot.due) throw new VaultError(16);
@@ -135,24 +146,24 @@ export class DemoVault implements VaultApi {
       if (idle <= 0) throw new VaultError(17);
       pot.supplied += idle;
       this.growSince[name] = Date.now();
-    });
+    }));
   }
 
   stopGrowing(name: string) {
-    return this.tx(() => {
+    return this.mum(() => this.tx(() => {
       const pot = this.s.pots.find((p) => p.name === name);
       if (!pot) throw new VaultError(4);
       if (!pot.supplied) throw new VaultError(18);
       this.bringHome(name);
-    });
+    }));
   }
 
   requestEmergency(to: string, amount: number) {
-    return this.tx(() => {
+    return this.mum(() => this.tx(() => {
       this.positive(amount);
       if (amount > this.s.emergency) throw new VaultError(2);
       this.s.request = { to, amount, approvals: [] };
-    });
+    }));
   }
 
   approveEmergency(guardian: string) {
