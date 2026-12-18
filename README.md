@@ -3,6 +3,8 @@
 **仕送り (shiokuri)** is Japanese for money sent home to support family. Shiokuri lets the person sending it attach rules to the money, and a Soroban contract on Stellar enforces them.
 
 > Built for **Stellar Hacks: Full Orbit** (Dec 2026).
+>
+> **▶ Try it now: [shiokuri.vercel.app](https://shiokuri.vercel.app)** (demo mode, no wallet needed: same rules as the contract, try to break them)
 
 ![Shiokuri](docs/screenshots/desktop.png)
 
@@ -28,6 +30,8 @@ The sender (say, Auntie Ngozi in London) funds a family **vault** and sets the r
 **Who it's for:** diaspora families who already send money home every month, and the people at home who receive it. It doesn't ask them to learn crypto: amounts show in naira, and Mum's wallet can be a passkey.
 
 ## Quick look (no wallet needed)
+
+Open **https://shiokuri.vercel.app**, or run it locally:
 
 ```bash
 cd app && npm install && npm run dev
