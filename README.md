@@ -82,6 +82,13 @@ Deployed and exercised on testnet on 18 Dec 2026.
 | ✅ Agent paid PowerHub over x402 | [`1230ab2f…4fca1`](https://stellar.expert/explorer/testnet/tx/1230ab2f2e25b8be3568de2cddbe87e0b01109e9058806abfe20e3615e54fca1) |
 | ✅ Emergency: 2nd of 3 guardians approved, $150 released to the hospital | [`894015dc…e69f1`](https://stellar.expert/explorer/testnet/tx/894015dc3f347792e7f7c0cc9cfda984f06d889892786bb10926a07d525e69f1) |
 
+**Grow while it waits, on Blend's testnet v2.1 pool** (vault [`CCKUYLQO…BSR3L6`](https://stellar.expert/explorer/testnet/contract/CCKUYLQOA4SRUDZ5EEVYN5DGSNGQT2XCLLTP36G2Y2O56XEMMWBSR3L6), Blend pool [`CB3447A4…OA52Q`](https://stellar.expert/explorer/testnet/contract/CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q)):
+
+| What | ID / hash |
+|---|---|
+| 🌱 Mum chooses to grow the $300 school pot (lent to Blend) | [`da7881a7…dccfc`](https://stellar.expert/explorer/testnet/tx/da7881a7918ceb5a974c9daa611ea1d6239863058db80ff75e78cc50ebfdccfc) |
+| 🌱 Mum stops: Blend returns 300.00034 USDC, interest 0.00034 → allowance (3m35s ≈ 16.6%/yr, testnet rate) | [`024157dc…43548`](https://stellar.expert/explorer/testnet/tx/024157dc8d449a0c4fdd5b4a5d9226bba6c5261de511d71dbecdf28bc2043548) |
+
 Refused by the contract (simulation fails, so nothing is submitted and no money moves):
 
 | Attempt | Result |
@@ -144,7 +151,7 @@ The twist is **who pays**. In plain x402 the agent pays from its own wallet, so 
 | Passkey login for Mum | 🟡 Wired with Smart Account Kit; needs the kit's testnet IDs in `.env` and `MUM_ADDRESS` set to the smart account |
 | Naira rate | 🟡 Fixed demo rate (`VITE_NGN_RATE`); a Reflector oracle feed is planned |
 | Funding from other chains (Circle CCTP) | ⏳ Roadmap |
-| Opt-in yield on pots (Blend) | ✅ Contract + 5 tests against Blend's real pool code; app option with risk sheet. 🟡 Testnet run via `deploy-grow.sh` |
+| Opt-in yield on pots (Blend) | ✅ Contract + 5 tests against Blend's real pool code; app option with risk sheet; ✅ run on testnet against Blend's v2.1 pool, hashes above |
 | USDC | 🟡 Test asset issued by the deploy script; point `TOKEN` at Circle's testnet USDC to use the real one |
 
 ## Grow while it waits (opt-in yield via Blend)
