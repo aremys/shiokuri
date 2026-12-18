@@ -27,7 +27,9 @@ const TRY = [
   ["Spend over the limit", "Pay ₦18,000 at the market → blocked: DailyLimitExceeded"],
   ["Divert school fees", "Pay school fees to the 'unknown wallet' → blocked: RecipientLocked"],
   ["Pay the school", "Pay the real school → goes through"],
-  ["Watch the agent", "Agent tab → Run. 2 bills pass, the 3rd hits the cap, the bet is refused"],
+  isLive
+    ? ["Watch the agent", "Run `npm run demo` in /agent. 2 bills pass, the 3rd hits the cap, the bet is refused"]
+    : ["Watch the agent", "Agent tab → Run. 2 bills pass, the 3rd hits the cap, the bet is refused"],
   ["Emergency", "Family tab → ask, then approve as 2 relatives → money released"],
 ];
 

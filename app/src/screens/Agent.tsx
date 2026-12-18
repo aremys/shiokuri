@@ -5,7 +5,7 @@ import type { VaultState } from "../lib/types";
 import type { useVault } from "../lib/useVault";
 import { vault } from "../lib/vault";
 import { ngn } from "../lib/format";
-import { PLACES } from "../lib/people";
+import { PLACES, label } from "../lib/people";
 import { isLive } from "../lib/config";
 import { Badge, Button, Card, Meter, SectionTitle, cn } from "../components/ui";
 
@@ -103,7 +103,7 @@ export function AgentScreen({ s, v, role }: { s: VaultState; v: ReturnType<typeo
       <SectionTitle>The leash</SectionTitle>
       <Card className="space-y-3">
         <Rule ok label="Daily cap" value={s.agent ? ngn(s.agent.dailyLimit) : "—"} />
-        <Rule ok label="Can pay" value={s.agent ? s.agent.merchants.map((m) => PLACES[m]?.name ?? m).join(", ") : "Nobody"} />
+        <Rule ok label="Can pay" value={s.agent ? s.agent.merchants.map(label).join(", ") : "Nobody"} />
         <Rule label="Can't touch" value="School pot, emergency fund, anyone else" />
         <Rule label="Who can cut it off" value="Mum or the sender, instantly" />
       </Card>
@@ -159,7 +159,7 @@ function Rule({ label, value, ok }: { label: string; value: string; ok?: boolean
         <span className={cn("h-2 w-2 rounded-full", ok ? "bg-matcha" : "bg-shu")} />
         {label}
       </span>
-      <span className="text-right font-semibold">{value}</span>
+      <span className="min-w-0 break-words text-right font-semibold">{value}</span>
     </div>
   );
 }
