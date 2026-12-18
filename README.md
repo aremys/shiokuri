@@ -47,6 +47,16 @@ cd app && npm install && npm run dev
 
 Open http://localhost:5173. With no vault configured the app runs in **demo mode**: an in-browser copy of the vault with the same rules, same order of checks and same error codes as the contract (`app/src/lib/demoVault.ts`). The panel on the right walks through five ways to try to break it.
 
+## Test the fingerprint on your phone
+
+Passkeys need a secure (https) page, so a plain LAN address won't work on a phone. This opens a temporary https link to your laptop and prints a QR code:
+
+    cd app
+    npm run phone            # live vault (uses app/.env.local)
+    npm run phone -- --demo  # demo mode
+
+Scan the QR code with your phone, tap **Set up fingerprint**, then pay something. If setup fails, the card now shows the browser's exact reason.
+
 ## How to run on Stellar testnet
 
 Requirements: [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 30.x, Rust with `rustup target add wasm32v1-none`, Node 22.12+.

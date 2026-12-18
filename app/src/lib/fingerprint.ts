@@ -30,8 +30,9 @@ export function hasFingerprint(): boolean {
   }
 }
 
-/** First time: register a passkey on this device for Mama Ada. */
-export async function setupFingerprint(): Promise<void> {
+/** First time: register a passkey on this device for Mama Ada.
+ * `raw` rethrows the browser's own error (for the setup card to explain it). */
+export async function setupFingerprint(raw = false): Promise<void> {
   try {
     const cred = (await navigator.credentials.create({
       publicKey: {
@@ -53,7 +54,7 @@ export async function setupFingerprint(): Promise<void> {
       /* storage blocked: the passkey still works for this session */
     }
   } catch (e) {
-    if (e instanceof FingerprintCancelled) throw e;
+    if (raw || e instanceof FingerprintCancelled) throw e;
     throw new FingerprintCancelled();
   }
 }
