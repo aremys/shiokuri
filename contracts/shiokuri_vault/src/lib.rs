@@ -18,13 +18,20 @@
 //!   to the allowance. Off by default: lending carries risk and the yield is
 //!   variable, so the app warns before she turns it on.
 //!
+//! * **Changing a locked recipient** — needs two people (the proposer plus one
+//!   other family member) and a 48-hour wait in which anyone in the family
+//!   can cancel. A fake "the school changed its account" message can't
+//!   redirect the fees.
+//! * **A record of every payment out** — the last 30 payments, with where they
+//!   went and what they were for, readable by the sender at any time.
+//!
 //! Any Stellar address works as beneficiary, guardian or agent, including
 //! passkey smart accounts (C-addresses), because every check is `require_auth`.
 
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
-    vec, Address, Env, IntoVal, Map, Symbol, Vec,
+    vec, Address, Env, IntoVal, Map, String, Symbol, Vec,
 };
 
 /// Client for Blend v2 lending pools, generated from Blend's own pool.wasm (MIT).
@@ -34,6 +41,12 @@ pub mod blend {
 }
 
 const DAY: u64 = 86_400;
+/// How long a recipient change waits before it can take effect.
+const CHANGE_DELAY: u64 = 2 * DAY;
+/// How many payments the on-chain record keeps.
+const RECORD_LEN: u32 = 30;
+/// Longest note on a payment, in bytes.
+const NOTE_MAX: u32 = 64;
 /// Money stops growing at least this long before the pot is due.
 const UNLOCK_BEFORE: u64 = 7 * DAY;
 /// Blend v2 b_rate is a 12-decimal fixed point number.
@@ -67,6 +80,12 @@ pub enum Error {
     NothingToGrow = 17,
     NotGrowing = 18,
     NotUnlockableYet = 19,
+    ChangePending = 20,
+    NoPendingChange = 21,
+    ChangeNotReady = 22,
+    NotMember = 23,
+    RequestChanged = 24,
+    NoteTooLong = 25,
 }
 
 /// Money locked to a single recipient, optionally growing in Blend until due.
@@ -98,6 +117,31 @@ pub struct EmergencyRequest {
     pub to: Address,
     pub amount: i128,
     pub approvals: Vec<Address>,
+}
+
+/// A proposed new recipient for a locked pot.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecipientChange {
+    pub new_recipient: Address,
+    pub proposed_by: Address,
+    /// Empty until a second family member approves, then exactly one.
+    pub approved_by: Vec<Address>,
+    /// When it may take effect (0 until approved).
+    pub ready_at: u64,
+}
+
+/// One payment out of the vault, kept on-chain so the sender can see it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Payment {
+    pub at: u64,
+    /// spend, pot, agent, sos or reclaim
+    pub kind: Symbol,
+    pub to: Address,
+    pub amount: i128,
+    /// What it was for, in Mum's words (spend payments).
+    pub note: String,
 }
 
 /// Where funded money goes.
@@ -132,6 +176,10 @@ pub struct VaultState {
     pub yield_pool: Vec<Address>,
     /// Interest earned so far by each growing pot (value now - principal lent).
     pub growth: Map<Symbol, i128>,
+    /// Pending recipient changes, by pot.
+    pub changes: Map<Symbol, RecipientChange>,
+    /// The last payments out, oldest first.
+    pub payments: Vec<Payment>,
 }
 
 #[contracttype]
@@ -149,6 +197,8 @@ enum Key {
     Agent,
     Request,
     YieldPool,
+    Changes,
+    Payments,
     /// (who, day) -> amount spent that day. Temporary storage: expires on its own.
     Spent(Address, u64),
 }
@@ -168,6 +218,38 @@ pub struct Spent {
     pub to: Address,
     pub amount: i128,
     pub spent_today: i128,
+    pub note: String,
+}
+
+#[contractevent(topics = ["change_proposed"], data_format = "vec")]
+pub struct ChangeProposed {
+    #[topic]
+    pub pot: Symbol,
+    pub new_recipient: Address,
+    pub by: Address,
+}
+
+#[contractevent(topics = ["change_approved"], data_format = "vec")]
+pub struct ChangeApproved {
+    #[topic]
+    pub pot: Symbol,
+    pub by: Address,
+    pub ready_at: u64,
+}
+
+#[contractevent(topics = ["change_cancelled"], data_format = "single-value")]
+pub struct ChangeCancelled {
+    #[topic]
+    pub pot: Symbol,
+    pub by: Address,
+}
+
+#[contractevent(topics = ["recipient_changed"], data_format = "vec")]
+pub struct RecipientChanged {
+    #[topic]
+    pub pot: Symbol,
+    pub old_recipient: Address,
+    pub new_recipient: Address,
 }
 
 #[contractevent(topics = ["pot_paid"], data_format = "vec")]
@@ -374,6 +456,34 @@ fn pay_out(env: &Env, to: &Address, amount: i128) {
     token::Client::new(env, &token).transfer(&env.current_contract_address(), to, &amount);
 }
 
+/// Keep a record of a payment out (the last RECORD_LEN).
+fn record(env: &Env, kind: &str, to: &Address, amount: i128, note: String) {
+    let mut log: Vec<Payment> = env.storage().instance().get(&Key::Payments).unwrap_or(Vec::new(env));
+    log.push_back(Payment { at: env.ledger().timestamp(), kind: Symbol::new(env, kind), to: to.clone(), amount, note });
+    while log.len() > RECORD_LEN {
+        log.pop_front();
+    }
+    set(env, &Key::Payments, &log);
+}
+
+/// Sender, beneficiary or a guardian.
+fn require_member(env: &Env, who: &Address) {
+    let sender: Address = get(env, &Key::Sender);
+    let beneficiary: Address = get(env, &Key::Beneficiary);
+    let guardians: Vec<Address> = get(env, &Key::Guardians);
+    if *who != sender && *who != beneficiary && !guardians.contains(who) {
+        panic_with_error!(env, Error::NotMember);
+    }
+}
+
+fn changes(env: &Env) -> Map<Symbol, RecipientChange> {
+    env.storage().instance().get(&Key::Changes).unwrap_or(Map::new(env))
+}
+
+fn pending_change(env: &Env, all: &Map<Symbol, RecipientChange>, name: &Symbol) -> RecipientChange {
+    all.get(name.clone()).unwrap_or_else(|| panic_with_error!(env, Error::NoPendingChange))
+}
+
 #[contractimpl]
 impl ShiokuriVault {
     /// Create a family vault.
@@ -499,21 +609,27 @@ impl ShiokuriVault {
         positive(&env, amount);
         take_allowance(&env, amount);
         pay_out(&env, &sender, amount);
+        record(&env, "reclaim", &sender, amount, String::from_str(&env, ""));
         bump(&env);
     }
 
     // ----- beneficiary: spending -----
 
-    /// Spend from the daily allowance, to anyone.
-    pub fn spend(env: Env, to: Address, amount: i128) {
+    /// Spend from the daily allowance, to anyone, saying what it's for.
+    /// Every spend is kept in the on-chain record the sender can read.
+    pub fn spend(env: Env, to: Address, amount: i128, note: String) {
         let beneficiary: Address = get(&env, &Key::Beneficiary);
         beneficiary.require_auth();
         positive(&env, amount);
+        if note.len() > NOTE_MAX {
+            panic_with_error!(&env, Error::NoteTooLong);
+        }
         let limit: i128 = get(&env, &Key::DailyLimit);
         let total = charge(&env, &beneficiary, amount, limit, Error::DailyLimitExceeded);
         take_allowance(&env, amount);
         pay_out(&env, &to, amount);
-        Spent { to, amount, spent_today: total }.publish(&env);
+        record(&env, "spend", &to, amount, note.clone());
+        Spent { to, amount, spent_today: total, note }.publish(&env);
         bump(&env);
     }
 
@@ -537,6 +653,7 @@ impl ShiokuriVault {
         pots.set(name.clone(), pot);
         set(&env, &Key::Pots, &pots);
         pay_out(&env, &to, amount);
+        record(&env, "pot", &to, amount, String::from_str(&env, ""));
         PotPaid { pot: name, to, amount }.publish(&env);
         bump(&env);
     }
@@ -617,6 +734,7 @@ impl ShiokuriVault {
         );
         take_allowance(&env, amount);
         pay_out(&env, &merchant, amount);
+        record(&env, "agent", &merchant, amount, String::from_str(&env, ""));
         AgentPaid { merchant, amount, spent_today: total }.publish(&env);
         bump(&env);
     }
@@ -640,8 +758,10 @@ impl ShiokuriVault {
         bump(&env);
     }
 
-    /// A guardian approves. When approvals reach the threshold, money moves.
-    pub fn approve_emergency(env: Env, guardian: Address) {
+    /// A guardian approves the request they were shown: `to` and `amount` must
+    /// match the open request, so a request swapped after they looked can't
+    /// borrow their approval. When approvals reach the threshold, money moves.
+    pub fn approve_emergency(env: Env, guardian: Address, to: Address, amount: i128) {
         guardian.require_auth();
         let guardians: Vec<Address> = get(&env, &Key::Guardians);
         if !guardians.contains(&guardian) {
@@ -652,6 +772,9 @@ impl ShiokuriVault {
             .instance()
             .get(&Key::Request)
             .unwrap_or_else(|| panic_with_error!(&env, Error::NoEmergencyRequest));
+        if req.to != to || req.amount != amount {
+            panic_with_error!(&env, Error::RequestChanged);
+        }
         if req.approvals.contains(&guardian) {
             panic_with_error!(&env, Error::AlreadyApproved);
         }
@@ -667,10 +790,91 @@ impl ShiokuriVault {
             set(&env, &Key::Emergency, &(bal - req.amount));
             env.storage().instance().remove(&Key::Request);
             pay_out(&env, &req.to, req.amount);
+            record(&env, "sos", &req.to, req.amount, String::from_str(&env, ""));
             EmergencyReleased { to: req.to, amount: req.amount }.publish(&env);
         } else {
             set(&env, &Key::Request, &req);
         }
+        bump(&env);
+    }
+
+    // ----- changing a locked recipient: two people and a 48-hour wait -----
+
+    /// The sender or Mum proposes a new recipient for a pot (e.g. the school
+    /// changed its account). Nothing changes until someone else approves and
+    /// 48 hours pass.
+    pub fn propose_recipient(env: Env, by: Address, name: Symbol, new_recipient: Address) {
+        by.require_auth();
+        let sender: Address = get(&env, &Key::Sender);
+        let beneficiary: Address = get(&env, &Key::Beneficiary);
+        if by != sender && by != beneficiary {
+            panic_with_error!(&env, Error::NotAuthorized);
+        }
+        let pots: Map<Symbol, Pot> = get(&env, &Key::Pots);
+        load_pot(&env, &pots, &name);
+        let mut all = changes(&env);
+        if all.contains_key(name.clone()) {
+            panic_with_error!(&env, Error::ChangePending);
+        }
+        all.set(
+            name.clone(),
+            RecipientChange { new_recipient: new_recipient.clone(), proposed_by: by.clone(), approved_by: Vec::new(&env), ready_at: 0 },
+        );
+        set(&env, &Key::Changes, &all);
+        ChangeProposed { pot: name, new_recipient, by }.publish(&env);
+        bump(&env);
+    }
+
+    /// A second family member (anyone but the proposer) approves. The 48-hour
+    /// wait starts now.
+    pub fn approve_recipient(env: Env, by: Address, name: Symbol, new_recipient: Address) {
+        by.require_auth();
+        require_member(&env, &by);
+        let mut all = changes(&env);
+        let mut c = pending_change(&env, &all, &name);
+        if c.new_recipient != new_recipient {
+            panic_with_error!(&env, Error::RequestChanged);
+        }
+        if c.proposed_by == by || !c.approved_by.is_empty() {
+            panic_with_error!(&env, Error::AlreadyApproved);
+        }
+        c.approved_by.push_back(by.clone());
+        c.ready_at = env.ledger().timestamp() + CHANGE_DELAY;
+        let ready_at = c.ready_at;
+        all.set(name.clone(), c);
+        set(&env, &Key::Changes, &all);
+        ChangeApproved { pot: name, by, ready_at }.publish(&env);
+        bump(&env);
+    }
+
+    /// Anyone in the family can stop a change before it takes effect.
+    pub fn cancel_recipient(env: Env, by: Address, name: Symbol) {
+        by.require_auth();
+        require_member(&env, &by);
+        let mut all = changes(&env);
+        pending_change(&env, &all, &name);
+        all.remove(name.clone());
+        set(&env, &Key::Changes, &all);
+        ChangeCancelled { pot: name, by }.publish(&env);
+        bump(&env);
+    }
+
+    /// Once approved and 48 hours have passed, anyone can make it take effect.
+    pub fn apply_recipient(env: Env, name: Symbol) {
+        let mut all = changes(&env);
+        let c = pending_change(&env, &all, &name);
+        if c.ready_at == 0 || env.ledger().timestamp() < c.ready_at {
+            panic_with_error!(&env, Error::ChangeNotReady);
+        }
+        let mut pots: Map<Symbol, Pot> = get(&env, &Key::Pots);
+        let mut pot = load_pot(&env, &pots, &name);
+        let old_recipient = pot.recipient.clone();
+        pot.recipient = c.new_recipient.clone();
+        pots.set(name.clone(), pot);
+        set(&env, &Key::Pots, &pots);
+        all.remove(name.clone());
+        set(&env, &Key::Changes, &all);
+        RecipientChanged { pot: name, old_recipient, new_recipient: c.new_recipient }.publish(&env);
         bump(&env);
     }
 
@@ -720,6 +924,8 @@ impl ShiokuriVault {
                 None => Vec::new(&env),
             },
             growth,
+            changes: changes(&env),
+            payments: env.storage().instance().get(&Key::Payments).unwrap_or(Vec::new(&env)),
         }
     }
 }

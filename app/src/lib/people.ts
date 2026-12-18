@@ -13,6 +13,7 @@ export const GUARDIANS = ["tunde", "ngozi", "chidi"];
 
 export const PLACES: Record<string, { name: string; icon: string; tag?: string }> = {
   school: { name: "Greenfield College", icon: "🎓", tag: "School wallet" },
+  school_new: { name: "Greenfield College (new account)", icon: "🎓", tag: "School wallet" },
   market: { name: "Oja Market Stall", icon: "🛒" },
   pharmacy: { name: "HealthPlus Pharmacy", icon: "💊" },
   transport: { name: "Danfo Pass", icon: "🚌" },

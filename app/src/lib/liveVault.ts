@@ -10,6 +10,7 @@ import { config, DECIMALS, passkeysEnabled } from "./config";
 import { addressOf } from "./people";
 import {
   VaultError,
+  type Payment,
   type Role,
   type TxResult,
   type VaultApi,
@@ -17,6 +18,9 @@ import {
 } from "./types";
 import { getPasskeyKit } from "./passkey";
 import { walletAddress, walletSign } from "./wallet";
+
+/** The SDK returns a Soroban Map as an array of [key, value] pairs (or a Map). */
+const pairs = (m: Raw): [string, Raw][] => (Array.isArray(m) ? m : m instanceof Map ? [...m.entries()] : Object.entries(m ?? {}));
 
 const toUnits = (usd: number) => BigInt(Math.round(usd * 1e7));
 const fromUnits = (v: bigint | number) => Number(BigInt(v)) / Number(DECIMALS);
@@ -111,11 +115,24 @@ export class LiveVault implements VaultApi {
       request: req ? { to: req.to, amount: fromUnits(req.amount), approvals: req.approvals } : null,
       yieldPool: s.yield_pool?.[0] ?? null,
       growth: Object.fromEntries(growthEntries.map(([n, v]) => [String(n), fromUnits(v)])),
+      changes: Object.fromEntries(
+        pairs(s.changes).map(([n, c]) => [
+          String(n),
+          { newRecipient: c.new_recipient, proposedBy: c.proposed_by, approvedBy: c.approved_by?.[0] ?? null, readyAt: Number(c.ready_at ?? 0) },
+        ]),
+      ),
+      payments: (s.payments ?? []).map((p: Raw) => ({
+        at: Number(p.at),
+        kind: String(p.kind) as Payment["kind"],
+        to: p.to,
+        amount: fromUnits(p.amount),
+        note: String(p.note ?? ""),
+      })),
     };
   }
 
-  spend(to: string, amount: number) {
-    return this.send("mum", (c) => c.spend({ to: addressOf(to), amount: toUnits(amount) }));
+  spend(to: string, amount: number, note: string) {
+    return this.send("mum", (c) => c.spend({ to: addressOf(to), amount: toUnits(amount), note }));
   }
 
   payPot(pot: string, to: string, amount: number) {
@@ -163,7 +180,37 @@ export class LiveVault implements VaultApi {
     return this.send("mum", (c) => c.stop_growing({ name }));
   }
 
-  approveEmergency(guardian: string) {
-    return this.send("guardian", (c) => c.approve_emergency({ guardian: addressOf(guardian) }));
+  approveEmergency(guardian: string, to: string, amount: number) {
+    return this.send("guardian", (c) =>
+      c.approve_emergency({ guardian: addressOf(guardian), to: addressOf(to), amount: toUnits(amount) }),
+    );
+  }
+
+  /** "mum" and "sender" map to the vault's own addresses; anything else is a guardian key. */
+  private async who(by: string): Promise<{ role: Role; address: string }> {
+    const s = await this.state();
+    if (by === "mum") return { role: "mum", address: s.beneficiary };
+    if (by === "sender") return { role: "sender", address: s.sender };
+    return { role: "guardian", address: addressOf(by) };
+  }
+
+  async proposeRecipient(by: string, pot: string, newRecipient: string) {
+    const w = await this.who(by);
+    return this.send(w.role, (c) => c.propose_recipient({ by: w.address, name: pot, new_recipient: addressOf(newRecipient) }));
+  }
+
+  async approveRecipient(by: string, pot: string, newRecipient: string) {
+    const w = await this.who(by);
+    return this.send(w.role, (c) => c.approve_recipient({ by: w.address, name: pot, new_recipient: addressOf(newRecipient) }));
+  }
+
+  async cancelRecipient(by: string, pot: string) {
+    const w = await this.who(by);
+    return this.send(w.role, (c) => c.cancel_recipient({ by: w.address, name: pot }));
+  }
+
+  applyRecipient(pot: string) {
+    // Anyone can apply a ready change; the sender's wallet pays the fee.
+    return this.send("sender", (c) => c.apply_recipient({ name: pot }));
   }
 }

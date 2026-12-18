@@ -23,3 +23,7 @@ export const passkeysEnabled = Boolean(config.accountWasmHash && config.webauthn
 
 /** USDC on Stellar uses 7 decimals. */
 export const DECIMALS = 10_000_000n;
+
+/** Seconds in one "hour" of the 48-hour account-change wait. The demo runs it
+ * at 1 second per hour so you can watch it finish. */
+export const CHANGE_HOUR = isLive ? 3600 : 1;

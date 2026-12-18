@@ -59,14 +59,14 @@ export default function App() {
     mainRef.current?.scrollTo(0, 0);
   }, [tab, role]);
 
-  async function submitPay(to: string, amount: number) {
+  async function submitPay(to: string, amount: number, note: string) {
     const place = PLACES[to]?.name ?? label(to);
     const isSchool = pay === "school";
     setPay(null);
     await v.run(
       "pay",
-      { kind: isSchool ? "pot" : "spend", title: isSchool ? `School fees to ${place}` : `Paid ${place}`, amount, okTitle: `${ngn(amount)} sent`, okSub: `to ${place}` },
-      () => (isSchool ? vault.payPot("school", to, amount) : vault.spend(to, amount)),
+      { kind: isSchool ? "pot" : "spend", title: isSchool ? `School fees to ${place}` : `Paid ${place}`, amount, note: note || undefined, okTitle: `${ngn(amount)} sent`, okSub: note ? `to ${place}, for ${note.toLowerCase()}` : `to ${place}` },
+      () => (isSchool ? vault.payPot("school", to, amount) : vault.spend(to, amount, note)),
     );
   }
   async function startGrowing() {

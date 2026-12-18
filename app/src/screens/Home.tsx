@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { Bot, GraduationCap, HeartHandshake, Send, SlidersHorizontal } from "lucide-react";
-import type { Activity, VaultState } from "../lib/types";
+import type { Activity, Payment, VaultState } from "../lib/types";
 import { ngn, usd, ago } from "../lib/format";
 import { label } from "../lib/people";
 import { config } from "../lib/config";
@@ -83,6 +83,23 @@ export function Home({
         </Button>
       </motion.div>
 
+      {Object.entries(s.changes).map(([pot, c]) => (
+        <motion.button
+          key={pot}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          whileTap={{ scale: 0.985 }}
+          onClick={onMoney}
+          className="mt-3 flex w-full items-center gap-3 rounded-[20px] bg-[#f6eedb] p-3.5 text-left ring-1 ring-[#eadcb3]"
+        >
+          <Seal kind="school" size={40} />
+          <span className="flex-1">
+            <span className="block text-[15px] font-semibold">School account change {c.approvedBy ? "approved, waiting 48 hours" : "needs a second person"}</span>
+            <span className="block text-[13px] leading-snug text-[#6b5419]">To {label(c.newRecipient)}. Check it's real, or cancel it.</span>
+          </span>
+        </motion.button>
+      ))}
+
       {role === "mum" && <FingerprintCard beneficiary={s.beneficiary} />}
 
       <Section title={role === "mum" ? "What would you like to do?" : "Mama Ada's money"}>
@@ -129,16 +146,30 @@ export function Home({
         </motion.button>
       </Section>
 
-      <Section
-        title="Recent activity"
-        action={
-          <button onClick={onActivity} className="text-[14px] font-semibold text-shu">
-            See all
-          </button>
-        }
-      >
-        <ActivityList items={activity.slice(0, 4)} />
-      </Section>
+      {role === "mum" ? (
+        <Section
+          title="Recent activity"
+          action={
+            <button onClick={onActivity} className="text-[14px] font-semibold text-shu">
+              See all
+            </button>
+          }
+        >
+          <ActivityList items={activity.slice(0, 4)} />
+        </Section>
+      ) : (
+        <Section
+          title="Where the money went"
+          action={
+            <button onClick={onMoney} className="text-[14px] font-semibold text-shu">
+              See all
+            </button>
+          }
+        >
+          <p className="-mt-1 mb-2.5 px-1 text-[13px] leading-snug text-muted">Read straight from the vault on Stellar. Nobody can edit or hide a payment.</p>
+          <PaymentRecord payments={s.payments} limit={5} />
+        </Section>
+      )}
     </div>
   );
 }
@@ -163,6 +194,40 @@ export function ActivityList({ items }: { items: Activity[] }) {
           />
         );
       })}
+    </Group>
+  );
+}
+
+const KIND_TITLE: Record<Payment["kind"], string> = {
+  spend: "Daily allowance",
+  pot: "School fees",
+  agent: "Bills agent",
+  sos: "Emergency fund",
+  reclaim: "Taken back by the sender",
+};
+const KIND_SEAL: Record<Payment["kind"], SealKind> = { spend: "daily", pot: "school", agent: "agent", sos: "emergency", reclaim: "refused" };
+
+const when = (at: number) => {
+  const d = new Date(at * 1000);
+  const today = new Date().toDateString() === d.toDateString();
+  return today ? d.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString("en-NG", { day: "numeric", month: "short" });
+};
+
+/** The on-chain record: every payment out, where it went, and what it was for. */
+export function PaymentRecord({ payments, limit }: { payments: Payment[]; limit?: number }) {
+  const list = [...payments].reverse().slice(0, limit);
+  if (!list.length) return <p className="px-1 text-[14px] text-muted">No payments yet. Every naira that leaves the vault will show here, with where it went.</p>;
+  return (
+    <Group>
+      {list.map((p, i) => (
+        <Row
+          key={`${p.at}-${i}`}
+          leading={<Seal kind={KIND_SEAL[p.kind]} size={38} />}
+          title={label(p.to)}
+          sub={`${p.note ? `${p.note[0].toUpperCase()}${p.note.slice(1)}. ` : ""}${KIND_TITLE[p.kind]}, ${when(p.at)}`}
+          trailing={<span className="num text-[15px] font-semibold">{ngn(p.amount)}</span>}
+        />
+      ))}
     </Group>
   );
 }

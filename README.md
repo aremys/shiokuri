@@ -26,7 +26,22 @@ The sender (say, Auntie Ngozi in London) funds a family **vault** and sets the r
 | 🎓 **Locked pots** | `pay_pot` fails with `RecipientLocked` unless the recipient is the pot's locked recipient (the school's wallet) |
 | 🚨 **Emergency fund** | Released only when **2 of 3** guardians call `approve_emergency` |
 | 🤖 **Agent on a leash** | `agent_pay` works only to allow-listed merchants and under the agent's own daily cap. Mum or the sender can `revoke_agent` instantly |
+| 🔁 **Changing a locked account** | If the school really changes its account: the sender or Mum calls `propose_recipient`, **someone else** in the family calls `approve_recipient`, then a **48-hour wait** in which anyone can `cancel_recipient`. Only then can `apply_recipient` switch it. One person, or one fake "new account" message, can't redirect the fees |
+| 🧾 **A record of every payment** | Every naira that leaves the vault (allowance, school fees, bills, emergency, reclaim) is kept on-chain: where it went, how much, and for allowance spending, what it was for (`spend` takes a short note). The sender reads it in the app |
 | 🌱 **Grow while it waits** (opt-in) | Mum can choose `grow_pot`: the pot is lent to a **Blend** pool until 7 days before it's due, then `unlock` brings it home. Interest goes to her allowance. Off by default, and the app shows the risks before she can turn it on |
+
+## "How do you know what the money is spent on?"
+
+The sender chooses how much control each part of the money gets:
+
+| Part | Where it can go | What the sender sees |
+|---|---|---|
+| School fees | **Only** the school's account. Nothing else is possible | Each payment, to the school |
+| Bills | **Only** the merchants the sender approved (data, electricity), up to a daily cap | Each payment, to which merchant |
+| Emergency | Only where **2 of 3** relatives approve, after seeing where it's going | Each release, to whom |
+| Daily allowance | Anywhere, up to a daily cap the sender sets | Each payment, to whom, and what Mum said it was for |
+
+The allowance is meant to be Mum's own money for daily life, so it isn't locked to shops. Instead it's capped per day, and every payment is kept on-chain where she can't edit or hide it. Anything the sender wants spent on one thing only goes in a locked pot. If the sender stops trusting how the allowance is used, they can lower the daily limit or `reclaim` unspent allowance at any time.
 
 ## 🫆 Mum's fingerprint
 
@@ -169,6 +184,7 @@ The twist is **who pays**. In plain x402 the agent pays from its own wallet, so 
 | Naira rate | 🟡 Fixed demo rate (`VITE_NGN_RATE`); a Reflector oracle feed is planned |
 | Funding from other chains (Circle CCTP) | ⏳ Roadmap |
 | Opt-in yield on pots (Blend) | ✅ Contract + 5 tests against Blend's real pool code; app option with risk sheet; ✅ run on testnet against Blend's v2.1 pool, hashes above |
+| Changing a locked account, payment record, request binding | ✅ Contract + 7 tests; app screens; `./scripts/prove-rules.sh` runs them on testnet (vaults deployed before Dec 18 run the earlier contract) |
 | USDC | 🟡 Test asset issued by the deploy script; point `TOKEN` at Circle's testnet USDC to use the real one |
 
 ## Grow while it waits (opt-in yield via Blend)
@@ -189,11 +205,15 @@ School fees are often sent months before they're due. Mum can choose to have tha
 | `fund(from, target, amount)` | anyone | adds money to `Allowance`, `Emergency` or `Pot(name)` |
 | `add_pot(name, recipient, due)` | sender | creates a pot locked to one recipient, needed by `due` |
 | `set_daily_limit`, `set_agent`, `reclaim` | sender | change rules / take unspent allowance back |
-| `spend(to, amount)` | beneficiary | spend within the daily allowance |
+| `spend(to, amount, note)` | beneficiary | spend within the daily allowance, saying what it's for (≤64 bytes) |
 | `pay_pot(name, to, amount)` | beneficiary | pay from a pot, only to its recipient |
 | `agent_pay(merchant, amount)` | agent | pay an allow-listed merchant within the agent's cap |
 | `revoke_agent(by)` | sender or beneficiary | cut the agent off |
-| `request_emergency(to, amount)` / `approve_emergency(guardian)` | beneficiary / guardians | M-of-N release |
+| `request_emergency(to, amount)` / `approve_emergency(guardian, to, amount)` | beneficiary / guardians | M-of-N release; an approval must name the exact request the guardian saw |
+| `propose_recipient(by, name, new_recipient)` | sender or beneficiary | start changing a pot's locked recipient |
+| `approve_recipient(by, name, new_recipient)` | any other family member | second person agrees; the 48-hour wait starts |
+| `cancel_recipient(by, name)` | any family member | stop the change |
+| `apply_recipient(name)` | anyone | switch the recipient once approved and 48 hours have passed |
 | `grow_pot(name)` / `stop_growing(name)` | beneficiary | opt in to lending a pot to Blend / take it back |
 | `unlock(name)` | anyone | brings a growing pot home once it's due within 7 days |
 | `state()` | — | everything the app needs in one read |
@@ -203,11 +223,23 @@ Errors are typed (`DailyLimitExceeded = 3`, `RecipientLocked = 5`, `AgentLimitEx
 ## Tests
 
 ```bash
-cargo test     # 17 tests: limits, day reset, locked pots, agent leash, revoke, 2-of-3 release, auth,
+cargo test     # 24 tests: limits, day reset, locked pots, agent leash, revoke, 2-of-3 release, auth,
+               # changing a locked account (two people, 48-hour wait, cancel, guard rails),
+               # the payment record, swapped emergency requests,
                # and 5 yield tests against a real Blend v2 pool (grow, earn, unlock, stop, guard rails)
+./scripts/prove-rules.sh   # runs the new rules (and the attacks on them) on Stellar testnet
 ```
 
 ## Security notes
+
+Loopholes we closed:
+- **Fake "the school changed its account" messages.** Changing a pot's recipient needs two different family members and a 48-hour public wait that anyone can cancel. The proposer can't approve their own change, and an approval names the exact new account it agrees to.
+- **Swapping an emergency request after relatives looked at it.** A new request clears earlier approvals, and every approval must name the destination and amount the guardian saw (`RequestChanged` otherwise), so an approval in flight can't land on a different request.
+- **"Where did the money go?"** Every payment out is kept on-chain (the last 30), not just in an app's local history.
+
+Known limits:
+- A sender who also holds a guardian key could approve their own proposals with that second key. Choose guardians who are other people.
+- Guardians are set when the vault is created. Replacing a guardian (lost phone, falling out) would use the same two-people-and-a-wait pattern; it's on the roadmap.
 
 - Every action is a plain `require_auth`, so any Stellar address works as beneficiary, guardian or agent, including passkey smart accounts.
 - Per-day spending is kept in temporary storage keyed by (address, day), so it expires on its own.
@@ -216,7 +248,7 @@ cargo test     # 17 tests: limits, day reset, locked pots, agent leash, revoke, 
 
 ## Roadmap
 
-Circle CCTP funding from other chains · Reflector naira rate · live APY from the pool in the risk sheet · more pots (rent, hospital) · SMS/WhatsApp notifications to the sender.
+Replacing a guardian with the same two-people-and-a-wait rule · Circle CCTP funding from other chains · Reflector naira rate · live APY from the pool in the risk sheet · more pots (rent, hospital) · SMS/WhatsApp notifications to the sender.
 
 ## License
 

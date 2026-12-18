@@ -40,7 +40,7 @@ export function FamilyScreen({ s, v, role }: { s: VaultState; v: ReturnType<type
         okTitle: releases ? "Money released" : `${name} approved`,
         okSub: releases ? `${ngn(req!.amount)} sent to ${label(req!.to)}.` : `${(req?.approvals.length ?? 0) + 1} of ${s.threshold} approvals so far.`,
       },
-      () => vault.approveEmergency(id),
+      () => vault.approveEmergency(id, req!.to, req!.amount),
     );
   };
 

@@ -19,7 +19,7 @@ say() { printf "\n\033[1;31m仕\033[0m \033[1m%s\033[0m\n" "$*"; }
 addr() { stellar keys address "$P-$1"; }
 secret() { stellar keys secret "$P-$1" 2>/dev/null || stellar keys show "$P-$1"; }
 
-PEOPLE=(issuer sender mum tunde ngozi chidi agent school market pharmacy transport dataplug powerhub hospital)
+PEOPLE=(issuer sender mum tunde ngozi chidi agent school school_new market pharmacy transport dataplug powerhub hospital)
 say "1/7  Test accounts (funded by Friendbot)"
 for who in "${PEOPLE[@]}"; do
   stellar keys address "$P-$who" >/dev/null 2>&1 || stellar keys generate "$P-$who" $NET --fund >/dev/null
@@ -33,7 +33,7 @@ TOKEN=$(stellar contract asset deploy --asset "$ASSET" --source "$P-issuer" $NET
 echo "  token: $TOKEN"
 
 say "3/7  Trustlines for everyone who receives USDC"
-for who in sender school market pharmacy transport dataplug powerhub hospital; do
+for who in sender school school_new market pharmacy transport dataplug powerhub hospital; do
   stellar tx new change-trust --source "$P-$who" --line "$ASSET" $NET >/dev/null 2>&1 || true
 done
 stellar contract invoke --id "$TOKEN" --source "$P-issuer" $NET -- \
@@ -66,9 +66,9 @@ inv fund --from "$(addr sender)" --target '{"Pot":"school"}' --amount $((300 * U
 inv fund --from "$(addr sender)" --target '"Emergency"' --amount $((200 * USD))
 
 say "7/7  Writing app/.env.local and agent/.env"
-BOOK=$(printf '{"mum":"%s","ngozi":"%s","tunde":"%s","chidi":"%s","agent":"%s","school":"%s","market":"%s","pharmacy":"%s","transport":"%s","dataplug":"%s","powerhub":"%s","hospital":"%s"}' \
+BOOK=$(printf '{"mum":"%s","ngozi":"%s","tunde":"%s","chidi":"%s","agent":"%s","school":"%s","market":"%s","pharmacy":"%s","transport":"%s","dataplug":"%s","powerhub":"%s","hospital":"%s","school_new":"%s"}' \
   "$MUM" "$(addr ngozi)" "$(addr tunde)" "$(addr chidi)" "$(addr agent)" "$(addr school)" "$(addr market)" \
-  "$(addr pharmacy)" "$(addr transport)" "$(addr dataplug)" "$(addr powerhub)" "$(addr hospital)")
+  "$(addr pharmacy)" "$(addr transport)" "$(addr dataplug)" "$(addr powerhub)" "$(addr hospital)" "$(addr school_new)")
 cat > app/.env.local <<ENV
 VITE_VAULT_ID=$VAULT
 VITE_ADDRESS_BOOK=$BOOK

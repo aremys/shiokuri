@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { motion } from "motion/react";
-import { AlertTriangle, Check, Fingerprint, UserRoundX } from "lucide-react";
+import { AlertTriangle, Check, Fingerprint, GraduationCap, UserRoundX } from "lucide-react";
 import type { VaultState } from "../lib/types";
 import { config } from "../lib/config";
 import { ngn, usd } from "../lib/format";
-import { PLACES } from "../lib/people";
+import { PLACES, keyOf, label } from "../lib/people";
 import { Button, cn, haptic } from "../components/ui";
 import { IconTile, PLACE_ICONS } from "../components/icons";
 import { Seal } from "../components/Seal";
@@ -23,12 +23,22 @@ const CHOICES: Record<Mode, { key: string; name: string; sub: string }[]> = {
   ],
 };
 const PRESETS: Record<Mode, number[]> = { spend: [1.5, 3, 6, 12], school: [50, 150, 300] };
+const PURPOSES = ["Food", "Medicine", "Transport", "Bills", "Rent", "Family"];
+const DEFAULT_PURPOSE: Record<string, string> = { market: "Food", pharmacy: "Medicine", transport: "Transport" };
 
-export function PayForm({ mode, s, busy, onSubmit }: { mode: Mode; s: VaultState; busy: boolean; onSubmit: (to: string, usdAmount: number) => void }) {
-  const [to, setTo] = useState(CHOICES[mode][0].key);
+export function PayForm({ mode, s, busy, onSubmit }: { mode: Mode; s: VaultState; busy: boolean; onSubmit: (to: string, usdAmount: number, note: string) => void }) {
+  const school = s.pots.find((p) => p.name === "school");
+  // School fees go to whatever account the vault has for the school right now.
+  const choices =
+    mode === "school" && school
+      ? [{ key: school.recipient, name: label(school.recipient), sub: "The school's account, as set in the vault" }, CHOICES.school[1]]
+      : CHOICES[mode];
+  const [to, setTo] = useState(choices[0].key);
+  const [purpose, setPurpose] = useState(DEFAULT_PURPOSE[CHOICES[mode][0].key] ?? "");
+  const [own, setOwn] = useState("");
+  const note = (own.trim() || purpose).slice(0, 64);
   const [amt, setAmt] = useState(PRESETS[mode][1]);
   const [typed, setTyped] = useState("");
-  const school = s.pots.find((p) => p.name === "school");
   const leftToday = Math.max(0, Math.min(s.dailyLimit - s.spentToday, s.allowance));
 
   const typedUsd = typed ? Number(typed.replace(/[^\d]/g, "")) / config.ngnRate : null;
@@ -40,8 +50,8 @@ export function PayForm({ mode, s, busy, onSubmit }: { mode: Mode; s: VaultState
       ? value > leftToday
         ? `Today's allowance has ${ngn(leftToday)} left, so the daily allowance rule will refuse this.`
         : null
-      : to !== "school"
-        ? "School fees can only go to Greenfield College, so the school fees rule will refuse this."
+      : to !== school?.recipient
+        ? `School fees can only go to ${label(school?.recipient ?? "school")}, so the school fees rule will refuse this.`
         : value > (school?.balance ?? 0)
           ? `The school pot holds ${ngn(school?.balance ?? 0)}.`
           : null;
@@ -57,7 +67,7 @@ export function PayForm({ mode, s, busy, onSubmit }: { mode: Mode; s: VaultState
             </>
           ) : (
             <>
-              <span className="font-semibold text-ink">School fees rule:</span> this money can only be paid to Greenfield College.
+              <span className="font-semibold text-ink">School fees rule:</span> this money can only be paid to {label(school?.recipient ?? "school")}.
             </>
           )}
         </p>
@@ -65,19 +75,23 @@ export function PayForm({ mode, s, busy, onSubmit }: { mode: Mode; s: VaultState
 
       <h4 className="mb-2.5 text-[15px] font-bold">Who are you paying?</h4>
       <div className="space-y-2" role="radiogroup">
-        {CHOICES[mode].map((c) => {
+        {choices.map((c) => {
           const sel = to === c.key;
-          const Icon = c.key === "unknown" ? UserRoundX : PLACE_ICONS[c.key];
+          const Icon = c.key === "unknown" ? UserRoundX : (PLACE_ICONS[keyOf(c.key)] ?? GraduationCap);
           return (
             <motion.button
               key={c.key}
               role="radio"
               aria-checked={sel}
               whileTap={{ scale: 0.985 }}
-              onClick={() => (haptic(), setTo(c.key))}
+              onClick={() => {
+                haptic();
+                setTo(c.key);
+                if (DEFAULT_PURPOSE[c.key]) setPurpose(DEFAULT_PURPOSE[c.key]);
+              }}
               className={cn("flex w-full items-center gap-3.5 rounded-[18px] p-3 text-left ring-1 transition", sel ? "bg-paper ring-2 ring-ink" : "bg-paper ring-line")}
             >
-              <IconTile icon={Icon} tone={c.key === "unknown" ? "shu" : c.key === "school" ? "kin" : "plain"} size={42} />
+              <IconTile icon={Icon} tone={c.key === "unknown" ? "shu" : mode === "school" ? "kin" : "plain"} size={42} />
               <span className="flex-1">
                 <span className="block text-[15px] font-semibold">{c.name}</span>
                 <span className="block text-[13px] text-muted">{c.sub}</span>
@@ -115,13 +129,41 @@ export function PayForm({ mode, s, busy, onSubmit }: { mode: Mode; s: VaultState
       </label>
       <p className="num mt-2 px-1 text-[12.5px] text-muted">Sent as {usd(value)} USDC.</p>
 
+      {mode === "spend" && (
+        <>
+          <h4 className="mb-1 mt-6 text-[15px] font-bold">What is it for?</h4>
+          <p className="mb-2.5 text-[13px] leading-snug text-muted">Saved with the payment on Stellar, so Auntie Ngozi can see where her money went.</p>
+          <div className="flex flex-wrap gap-2">
+            {PURPOSES.map((p) => {
+              const sel = !own && purpose === p;
+              return (
+                <button
+                  key={p}
+                  onClick={() => (haptic(), setOwn(""), setPurpose(p))}
+                  className={cn("rounded-full px-4 py-2 text-[14px] font-semibold ring-1 transition", sel ? "bg-ink text-white ring-ink" : "bg-paper ring-line")}
+                >
+                  {p}
+                </button>
+              );
+            })}
+          </div>
+          <input
+            value={own}
+            maxLength={64}
+            onChange={(e) => setOwn(e.target.value)}
+            placeholder="Or say what it's for"
+            className="mt-2 h-12 w-full rounded-[14px] bg-paper px-4 text-[15px] ring-1 ring-line outline-none placeholder:text-muted focus:ring-2 focus:ring-ink"
+          />
+        </>
+      )}
+
       {warning && (
         <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="mt-3 flex gap-2 rounded-2xl bg-shu-soft px-3.5 py-3 text-[13px] leading-snug text-shu">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {warning}
         </motion.p>
       )}
 
-      <Button className="mt-5 w-full" loading={busy} disabled={!(value > 0)} onClick={() => onSubmit(to, value)}>
+      <Button className="mt-5 w-full" loading={busy} disabled={!(value > 0) || (mode === "spend" && !note)} onClick={() => onSubmit(to, value, mode === "spend" ? note : "")}>
         {busy ? "Waiting for the vault" : `Pay ${ngn(value)}`}
       </Button>
       <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[12.5px] text-muted">

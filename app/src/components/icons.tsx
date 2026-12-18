@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Bot,
   Bus,
   CircleHelp,
@@ -24,6 +25,7 @@ import { cn } from "./ui";
 /** Icons for the people and places money can go to. */
 export const PLACE_ICONS: Record<string, LucideIcon> = {
   school: GraduationCap,
+  school_new: GraduationCap,
   market: ShoppingBasket,
   pharmacy: Pill,
   transport: Bus,
@@ -47,6 +49,7 @@ export const ACTIVITY_ICONS: Record<Activity["kind"], LucideIcon> = {
   revoke: Scissors,
   blocked: ShieldX,
   grow: Leaf,
+  change: ArrowLeftRight,
 };
 
 const TONES = {

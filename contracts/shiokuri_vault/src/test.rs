@@ -6,8 +6,12 @@ use soroban_sdk::{
     symbol_short,
     testutils::{Address as _, Ledger},
     token::{StellarAssetClient, TokenClient},
-    vec, Address, Env,
+    vec, Address, Env, String,
 };
+
+fn note(env: &Env, t: &str) -> String {
+    String::from_str(env, t)
+}
 
 const USD: i128 = 10_000_000; // 7 decimals, like USDC on Stellar
 
@@ -81,7 +85,7 @@ fn setup() -> Family {
     }
 }
 
-const ALL_ERRORS: [Error; 19] = [
+const ALL_ERRORS: [Error; 25] = [
     Error::InvalidAmount,
     Error::InsufficientFunds,
     Error::DailyLimitExceeded,
@@ -101,6 +105,12 @@ const ALL_ERRORS: [Error; 19] = [
     Error::NothingToGrow,
     Error::NotGrowing,
     Error::NotUnlockableYet,
+    Error::ChangePending,
+    Error::NoPendingChange,
+    Error::ChangeNotReady,
+    Error::NotMember,
+    Error::RequestChanged,
+    Error::NoteTooLong,
 ];
 
 /// Pull the contract error out of a `try_` call so tests can compare it.
@@ -128,8 +138,8 @@ fn funding_lands_in_the_right_places() {
 #[test]
 fn mum_spends_within_daily_limit() {
     let f = setup();
-    f.vault.spend(&f.shop, &(6 * USD));
-    f.vault.spend(&f.shop, &(4 * USD));
+    f.vault.spend(&f.shop, &(6 * USD), &note(&f.env, "food"));
+    f.vault.spend(&f.shop, &(4 * USD), &note(&f.env, "food"));
     assert_eq!(f.usdc.balance(&f.shop), 10 * USD);
     let s = f.vault.state();
     assert_eq!(s.spent_today, 10 * USD);
@@ -139,14 +149,14 @@ fn mum_spends_within_daily_limit() {
 #[test]
 fn daily_limit_blocks_overspend_then_resets_tomorrow() {
     let f = setup();
-    f.vault.spend(&f.shop, &(8 * USD));
+    f.vault.spend(&f.shop, &(8 * USD), &note(&f.env, "food"));
     assert_eq!(
-        err(f.vault.try_spend(&f.shop, &(3 * USD))),
+        err(f.vault.try_spend(&f.shop, &(3 * USD), &note(&f.env, "food"))),
         Error::DailyLimitExceeded
     );
     // Next day the allowance opens up again.
     f.env.ledger().with_mut(|l| l.timestamp += DAY);
-    f.vault.spend(&f.shop, &(3 * USD));
+    f.vault.spend(&f.shop, &(3 * USD), &note(&f.env, "food"));
     assert_eq!(f.vault.state().spent_today, 3 * USD);
 }
 
@@ -228,25 +238,25 @@ fn emergency_needs_two_of_three_guardians() {
     let hospital = Address::generate(&f.env);
     f.vault.request_emergency(&hospital, &(150 * USD));
 
-    f.vault.approve_emergency(&f.uncle);
+    f.vault.approve_emergency(&f.uncle, &hospital, &(150 * USD));
     assert_eq!(f.usdc.balance(&hospital), 0);
     assert_eq!(
-        err(f.vault.try_approve_emergency(&f.uncle)),
+        err(f.vault.try_approve_emergency(&f.uncle, &hospital, &(150 * USD))),
         Error::AlreadyApproved
     );
     assert_eq!(
-        err(f.vault.try_approve_emergency(&f.shop)),
+        err(f.vault.try_approve_emergency(&f.shop, &hospital, &(150 * USD))),
         Error::NotGuardian
     );
 
-    f.vault.approve_emergency(&f.auntie);
+    f.vault.approve_emergency(&f.auntie, &hospital, &(150 * USD));
     assert_eq!(f.usdc.balance(&hospital), 150 * USD);
     let s = f.vault.state();
     assert_eq!(s.emergency, 50 * USD);
     assert!(s.request.is_empty());
     // Request is consumed; a late approval finds nothing.
     assert_eq!(
-        err(f.vault.try_approve_emergency(&f.brother)),
+        err(f.vault.try_approve_emergency(&f.brother, &hospital, &(150 * USD))),
         Error::NoEmergencyRequest
     );
 }
@@ -265,7 +275,7 @@ fn sender_can_reclaim_but_not_beyond_allowance() {
 #[test]
 fn rejects_zero_and_negative_amounts() {
     let f = setup();
-    assert_eq!(err(f.vault.try_spend(&f.shop, &0)), Error::InvalidAmount);
+    assert_eq!(err(f.vault.try_spend(&f.shop, &0, &note(&f.env, "food"))), Error::InvalidAmount);
     // Growing is unavailable when the vault has no yield pool.
     assert_eq!(err(f.vault.try_grow_pot(&symbol_short!("school"))), Error::NoYieldPool);
     assert_eq!(
@@ -277,7 +287,7 @@ fn rejects_zero_and_negative_amounts() {
 #[test]
 fn spend_requires_mums_signature() {
     let f = setup();
-    f.vault.spend(&f.shop, &USD);
+    f.vault.spend(&f.shop, &USD, &note(&f.env, "food"));
     let auths = f.env.auths();
     assert_eq!(auths.len(), 1);
     assert_eq!(auths[0].0, f.mum);
@@ -295,4 +305,134 @@ fn bad_threshold_is_rejected_at_creation() {
         )
     }));
     assert!(res.is_err());
+}
+
+// ---------- changing the school's account ----------
+
+#[test]
+fn school_account_changes_only_with_two_people_and_a_wait() {
+    let f = setup();
+    let pot = symbol_short!("school");
+    let new_school = Address::generate(&f.env);
+
+    // Proposing changes nothing yet.
+    f.vault.propose_recipient(&f.sender, &pot, &new_school);
+    assert_eq!(f.vault.state().pots.get(pot.clone()).unwrap().recipient, f.school);
+    // The proposer can't approve their own change.
+    assert_eq!(err(f.vault.try_approve_recipient(&f.sender, &pot, &new_school)), Error::AlreadyApproved);
+    // Not ready until a second person approves.
+    assert_eq!(err(f.vault.try_apply_recipient(&pot)), Error::ChangeNotReady);
+
+    f.vault.approve_recipient(&f.mum, &pot, &new_school);
+    // Still the old school during the 48-hour wait.
+    f.env.ledger().with_mut(|l| l.timestamp += 47 * 3600);
+    assert_eq!(err(f.vault.try_apply_recipient(&pot)), Error::ChangeNotReady);
+    assert_eq!(err(f.vault.try_pay_pot(&pot, &new_school, &(10 * USD))), Error::RecipientLocked);
+
+    f.env.ledger().with_mut(|l| l.timestamp += 3600);
+    f.vault.apply_recipient(&pot);
+    // The fees now only go to the new account, and never to the old one.
+    f.vault.pay_pot(&pot, &new_school, &(10 * USD));
+    assert_eq!(f.usdc.balance(&new_school), 10 * USD);
+    assert_eq!(err(f.vault.try_pay_pot(&pot, &f.school, &USD)), Error::RecipientLocked);
+    assert!(f.vault.state().changes.is_empty());
+}
+
+#[test]
+fn anyone_in_the_family_can_cancel_a_change() {
+    let f = setup();
+    let pot = symbol_short!("school");
+    let fake = Address::generate(&f.env);
+    f.vault.propose_recipient(&f.mum, &pot, &fake);
+    f.vault.approve_recipient(&f.uncle, &pot, &fake);
+    // The sender phones the school, finds out it's fake, and cancels.
+    f.vault.cancel_recipient(&f.sender, &pot);
+    f.env.ledger().with_mut(|l| l.timestamp += 3 * DAY);
+    assert_eq!(err(f.vault.try_apply_recipient(&pot)), Error::NoPendingChange);
+    assert_eq!(f.vault.state().pots.get(pot).unwrap().recipient, f.school);
+}
+
+#[test]
+fn recipient_changes_have_guard_rails() {
+    let f = setup();
+    let pot = symbol_short!("school");
+    let a = Address::generate(&f.env);
+    let b = Address::generate(&f.env);
+    // Guardians and outsiders can't propose.
+    assert_eq!(err(f.vault.try_propose_recipient(&f.uncle, &pot, &a)), Error::NotAuthorized);
+    assert_eq!(err(f.vault.try_propose_recipient(&f.shop, &pot, &a)), Error::NotAuthorized);
+    assert_eq!(err(f.vault.try_propose_recipient(&f.sender, &symbol_short!("rent"), &a)), Error::PotNotFound);
+    f.vault.propose_recipient(&f.sender, &pot, &a);
+    // One change at a time.
+    assert_eq!(err(f.vault.try_propose_recipient(&f.mum, &pot, &b)), Error::ChangePending);
+    // Outsiders can't approve or cancel.
+    assert_eq!(err(f.vault.try_approve_recipient(&f.shop, &pot, &a)), Error::NotMember);
+    assert_eq!(err(f.vault.try_cancel_recipient(&f.shop, &pot)), Error::NotMember);
+    // An approval is for the account the approver was shown.
+    assert_eq!(err(f.vault.try_approve_recipient(&f.mum, &pot, &b)), Error::RequestChanged);
+    f.vault.approve_recipient(&f.mum, &pot, &a);
+    assert_eq!(err(f.vault.try_approve_recipient(&f.uncle, &pot, &a)), Error::AlreadyApproved);
+}
+
+// ---------- the record the sender can read ----------
+
+#[test]
+fn every_payment_out_is_on_the_record() {
+    let f = setup();
+    let hospital = Address::generate(&f.env);
+    f.vault.spend(&f.shop, &(3 * USD), &note(&f.env, "rice and pepper"));
+    f.vault.pay_pot(&symbol_short!("school"), &f.school, &(50 * USD));
+    f.vault.set_agent(&f.agent, &(5 * USD), &vec![&f.env, f.data_vendor.clone()]);
+    f.vault.agent_pay(&f.data_vendor, &(2 * USD));
+    f.vault.request_emergency(&hospital, &(20 * USD));
+    f.vault.approve_emergency(&f.uncle, &hospital, &(20 * USD));
+    f.vault.approve_emergency(&f.brother, &hospital, &(20 * USD));
+    f.vault.reclaim(&USD);
+
+    let log = f.vault.state().payments;
+    let kinds: std::vec::Vec<_> = log.iter().map(|p| p.kind).collect();
+    assert_eq!(
+        kinds,
+        ["spend", "pot", "agent", "sos", "reclaim"].map(|k| Symbol::new(&f.env, k)).to_vec()
+    );
+    let first = log.get(0).unwrap();
+    assert_eq!((first.to, first.amount, first.note), (f.shop.clone(), 3 * USD, note(&f.env, "rice and pepper")));
+    assert_eq!(log.get(1).unwrap().to, f.school);
+}
+
+#[test]
+fn the_record_keeps_the_last_thirty() {
+    let f = setup();
+    for _ in 0..35 {
+        f.vault.spend(&f.shop, &(USD / 10), &note(&f.env, "bread"));
+    }
+    assert_eq!(f.vault.state().payments.len(), 30);
+}
+
+#[test]
+fn notes_are_short() {
+    let f = setup();
+    let long = note(&f.env, "a note that goes on and on about what the money was for, far past the limit");
+    assert_eq!(err(f.vault.try_spend(&f.shop, &USD, &long)), Error::NoteTooLong);
+}
+
+// ---------- emergency approvals are tied to what the guardian saw ----------
+
+#[test]
+fn a_swapped_emergency_request_cannot_use_old_approvals() {
+    let f = setup();
+    let hospital = Address::generate(&f.env);
+    let someone_else = Address::generate(&f.env);
+    f.vault.request_emergency(&hospital, &(100 * USD));
+    f.vault.approve_emergency(&f.uncle, &hospital, &(100 * USD));
+    // The request is replaced with a different one.
+    f.vault.request_emergency(&someone_else, &(190 * USD));
+    // Auntie approved the hospital request on her phone; it lands now and is refused.
+    assert_eq!(
+        err(f.vault.try_approve_emergency(&f.auntie, &hospital, &(100 * USD))),
+        Error::RequestChanged
+    );
+    // And the uncle's earlier approval didn't carry over.
+    assert!(f.vault.state().request.get(0).unwrap().approvals.is_empty());
+    assert_eq!(f.usdc.balance(&someone_else), 0);
 }

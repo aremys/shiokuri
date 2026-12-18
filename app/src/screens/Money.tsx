@@ -8,6 +8,8 @@ import { label } from "../lib/people";
 import { Badge, Button, Group, Meter, Row, Section } from "../components/ui";
 import { Seal, SEALS, type SealKind } from "../components/Seal";
 import { GrowRow, fmtDate } from "./Grow";
+import { ChangeAccount } from "./ChangeAccount";
+import { PaymentRecord } from "./Home";
 
 type V = ReturnType<typeof useVault>;
 
@@ -109,6 +111,7 @@ export function MoneyScreen({
             </Button>
           )}
           <GrowRow pot={school} s={s} onStart={onGrow} onStop={onStopGrow} busy={v.busy === "stopgrow"} />
+          <ChangeAccount s={s} v={v} role={role} pot={school} />
         </Bucket>
       )}
 
@@ -128,6 +131,13 @@ export function MoneyScreen({
           Manage bills
         </Button>
       </Bucket>
+
+      <Section title="Where the money went">
+        <p className="-mt-1 mb-2.5 px-1 text-[13px] leading-snug text-muted">
+          The last 30 payments out of the vault, kept on Stellar. Mama Ada's allowance payments say what they were for.
+        </p>
+        <PaymentRecord payments={s.payments} />
+      </Section>
 
       <Section title="Who's involved">
         <Group>

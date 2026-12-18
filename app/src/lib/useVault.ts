@@ -31,8 +31,9 @@ export function useVault() {
   useEffect(() => {
     refresh();
   }, [refresh]);
-  // While a pot is growing, keep its earnings fresh (demo: every second; live: every 15s).
-  const growing = !!state?.pots.some((p) => p.supplied > 0);
+  // While a pot is growing or an account change is counting down, keep it fresh
+  // (demo: every second; live: every 15s).
+  const growing = !!state?.pots.some((p) => p.supplied > 0) || Object.values(state?.changes ?? {}).some((c) => c.readyAt > 0);
   useEffect(() => {
     if (!growing) return;
     const id = setInterval(refresh, isLive ? 15000 : 1000);
@@ -43,14 +44,14 @@ export function useVault() {
   const run = useCallback(
     async (
       key: string,
-      meta: { kind: Activity["kind"]; title: string; amount?: number; okTitle: string; okSub?: string; quiet?: boolean },
+      meta: { kind: Activity["kind"]; title: string; amount?: number; note?: string; okTitle: string; okSub?: string; quiet?: boolean },
       fn: () => Promise<{ hash?: string }>,
     ): Promise<boolean> => {
       setBusy(key);
       if (!isLive) demo.approval.last = null;
       try {
         const { hash } = await fn();
-        setActivity((a) => [{ id: crypto.randomUUID(), at: Date.now(), kind: meta.kind, title: meta.title, amount: meta.amount, ok: true, hash }, ...a]);
+        setActivity((a) => [{ id: crypto.randomUUID(), at: Date.now(), kind: meta.kind, title: meta.title, amount: meta.amount, ok: true, hash, note: meta.note }, ...a]);
         const fingerprint = isLive ? undefined : demo.approval.last === "approved";
         if (!meta.quiet) setOutcome({ ok: true, title: meta.okTitle, sub: meta.okSub, hash, fingerprint });
         return true;

@@ -240,6 +240,9 @@
                 },
                 {
                   "i128": "80000000"
+                },
+                {
+                  "string": "food"
                 }
               ]
             }
@@ -263,6 +266,9 @@
                 },
                 {
                   "i128": "30000000"
+                },
+                {
+                  "string": "food"
                 }
               ]
             }
@@ -605,6 +611,107 @@
                           },
                           {
                             "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
+                        "vec": [
+                          {
+                            "symbol": "Payments"
+                          }
+                        ]
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "map": [
+                              {
+                                "key": {
+                                  "symbol": "amount"
+                                },
+                                "val": {
+                                  "i128": "80000000"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "at"
+                                },
+                                "val": {
+                                  "u64": "1766000000"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "kind"
+                                },
+                                "val": {
+                                  "symbol": "spend"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "note"
+                                },
+                                "val": {
+                                  "string": "food"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "to"
+                                },
+                                "val": {
+                                  "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVAX5"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "map": [
+                              {
+                                "key": {
+                                  "symbol": "amount"
+                                },
+                                "val": {
+                                  "i128": "30000000"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "at"
+                                },
+                                "val": {
+                                  "u64": "1766086400"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "kind"
+                                },
+                                "val": {
+                                  "symbol": "spend"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "note"
+                                },
+                                "val": {
+                                  "string": "food"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "to"
+                                },
+                                "val": {
+                                  "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVAX5"
+                                }
+                              }
+                            ]
                           }
                         ]
                       }

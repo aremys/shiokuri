@@ -28,7 +28,7 @@ ASSET=$(stellar contract invoke --id "$TOKEN" --source "$P-sender" $NET -- name 
 echo "  asset: $ASSET   pool: $POOL"
 
 say "2/6  Trustlines to Blend's test USDC"
-for who in sender school market pharmacy transport dataplug powerhub hospital; do
+for who in sender school school_new market pharmacy transport dataplug powerhub hospital; do
   stellar tx new change-trust --source "$P-$who" --line "$ASSET" $NET >/dev/null 2>&1 || true
 done
 
@@ -66,9 +66,9 @@ inv fund --from "$(addr sender)" --target '{"Pot":"school"}' --amount $((300 * U
 inv fund --from "$(addr sender)" --target '"Emergency"' --amount $((40 * USD))
 
 say "6/6  Writing app/.env.local and agent/.env"
-BOOK=$(printf '{"mum":"%s","ngozi":"%s","tunde":"%s","chidi":"%s","agent":"%s","school":"%s","market":"%s","pharmacy":"%s","transport":"%s","dataplug":"%s","powerhub":"%s","hospital":"%s"}' \
+BOOK=$(printf '{"mum":"%s","ngozi":"%s","tunde":"%s","chidi":"%s","agent":"%s","school":"%s","market":"%s","pharmacy":"%s","transport":"%s","dataplug":"%s","powerhub":"%s","hospital":"%s","school_new":"%s"}' \
   "$MUM" "$(addr ngozi)" "$(addr tunde)" "$(addr chidi)" "$(addr agent)" "$(addr school)" "$(addr market)" \
-  "$(addr pharmacy)" "$(addr transport)" "$(addr dataplug)" "$(addr powerhub)" "$(addr hospital)")
+  "$(addr pharmacy)" "$(addr transport)" "$(addr dataplug)" "$(addr powerhub)" "$(addr hospital)" "$(addr school_new)")
 printf 'VITE_VAULT_ID=%s\nVITE_ADDRESS_BOOK=%s\n' "$VAULT" "$BOOK" > app/.env.local
 cat > agent/.env <<ENV
 VAULT_ID=$VAULT
