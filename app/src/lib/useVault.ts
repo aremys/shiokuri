@@ -15,7 +15,7 @@ const seed: Activity[] = [
 
 export function useVault() {
   const [state, setState] = useState<VaultState | null>(null);
-  const [activity, setActivity] = useState<Activity[]>(seed);
+  const [activity, setActivity] = useState<Activity[]>(isLive ? [] : seed);
   const [busy, setBusy] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 

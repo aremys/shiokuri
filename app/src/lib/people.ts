@@ -29,6 +29,7 @@ const ALL: Record<string, string> = {
 };
 
 export function label(addr: string): string {
+  if (saved?.roles?.school && addr === BOOK.school) return saved.roles.school;
   if (saved?.names[addr]) return saved.names[addr];
   const k = keyOf(addr);
   if (ALL[k]) return ALL[k];
@@ -43,6 +44,8 @@ export function label(addr: string): string {
 export interface Book {
   keys: Record<string, string>; // e.g. mum -> C..., school -> G...
   names: Record<string, string>; // address -> name
+  /** Names by role, so two roles sharing an address can't overwrite each other. */
+  roles?: { mum?: string; sender?: string; school?: string };
 }
 const vaultId = (() => {
   try {
@@ -87,11 +90,14 @@ const shortName = (n: string) => {
   const w = n.trim().split(/\s+/);
   return w.length > 1 && /^(auntie|aunty|uncle|mama|mummy|papa|daddy|mr|mrs|ms|dr)\.?$/i.test(w[0]) ? w[1] : w[0];
 };
-const mumName = (saved && BOOK.mum && saved.names[BOOK.mum]) || PEOPLE.mum.name;
-const senderName = (saved && BOOK.sender && saved.names[BOOK.sender]) || PEOPLE.sender.name;
+const mumName = saved?.roles?.mum || (saved && BOOK.mum && saved.names[BOOK.mum]) || PEOPLE.mum.name;
+const senderName = saved?.roles?.sender || (saved && BOOK.sender && saved.names[BOOK.sender]) || PEOPLE.sender.name;
 /** The two main people, by role. */
 export const NAMES = { mum: mumName, sender: senderName, senderShort: shortName(senderName), mumShort: shortName(mumName) };
 export const hasKey = (k: string) => Boolean(BOOK[k]);
+/** The saved book of this vault, for editing names. */
+export const currentBook = (): Book | null => saved;
+export const currentVaultId = vaultId;
 const REVERSE = Object.fromEntries(Object.entries(BOOK).map(([k, v]) => [v, k]));
 
 /** Demo key -> real address (live mode). Real addresses pass through. */

@@ -6,7 +6,7 @@ import { vault } from "./lib/vault";
 import { isLive } from "./lib/config";
 import { ngn } from "./lib/format";
 import { NAMES, label, PLACES } from "./lib/people";
-import { Home, ActivityList } from "./screens/Home";
+import { Home, ActivityList, PaymentRecord } from "./screens/Home";
 import { MoneyScreen } from "./screens/Money";
 import { BillsScreen } from "./screens/Bills";
 import { FamilyScreen } from "./screens/Family";
@@ -285,8 +285,8 @@ export default function App() {
               }}
             />
           </Sheet>
-          <Sheet open={activityOpen} onClose={() => setActivityOpen(false)} title="All activity" sub="Everything paid or refused, newest first.">
-            <ActivityList items={v.activity} />
+          <Sheet open={activityOpen} onClose={() => setActivityOpen(false)} title="All activity" sub={isLive ? "Every payment out of the vault, from Stellar." : "Everything paid or refused, newest first."}>
+            {isLive && s ? <PaymentRecord payments={s.payments} /> : <ActivityList items={v.activity} />}
           </Sheet>
 
           <OutcomeOverlay outcome={v.outcome} onClose={() => v.setOutcome(null)} />

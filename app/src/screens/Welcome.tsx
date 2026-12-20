@@ -5,7 +5,7 @@ import { Button, Group, Row, cn } from "../components/ui";
 import { config, isLive, openVault } from "../lib/config";
 import { useState as useStateW } from "react";
 import { Copy, Check } from "lucide-react";
-import { bookParam } from "../lib/people";
+import { bookParam, currentBook, currentVaultId, customVault, NAMES, saveBook } from "../lib/people";
 
 const STEPS: { seals: SealKind[]; title: string; body: string }[] = [
   {
@@ -93,6 +93,46 @@ export function Welcome({ open, onClose }: { open: boolean; onClose: () => void 
 }
 
 /** The "?" sheet: what each part of the app is for. */
+/** Fix the names shown for a vault made in the app (stored on this device and in its share link). */
+function EditNames() {
+  const book = currentBook();
+  const [open, setOpen] = useStateW(false);
+  const [mum, setMum] = useStateW(book?.roles?.mum ?? NAMES.mum);
+  const [sender, setSender] = useStateW(book?.roles?.sender ?? NAMES.sender);
+  const [school, setSchool] = useStateW(book?.roles?.school ?? (book?.keys.school ? book.names[book.keys.school] ?? "" : ""));
+  if (!book) return null;
+  const field = "h-11 w-full rounded-[12px] bg-paper px-3.5 text-[15px] ring-1 ring-line outline-none focus:ring-2 focus:ring-ink";
+  const save = () => {
+    const next = { ...book, roles: { mum: mum.trim(), sender: sender.trim(), ...(book.keys.school ? { school: school.trim() } : {}) } };
+    saveBook(currentVaultId, next);
+    openVault(currentVaultId);
+  };
+  if (!open) return <Row onClick={() => setOpen(true)} title="Edit names" sub="Fix how people and the school are named in this vault." />;
+  return (
+    <div className="space-y-2.5 p-4">
+      <p className="text-[14px] font-semibold">Edit names</p>
+      <label className="block text-[13px] text-muted">
+        Receives the money
+        <input className={`${field} mt-1 text-ink`} value={mum} onChange={(e) => setMum(e.target.value)} />
+      </label>
+      <label className="block text-[13px] text-muted">
+        Sends the money
+        <input className={`${field} mt-1 text-ink`} value={sender} onChange={(e) => setSender(e.target.value)} />
+      </label>
+      {book.keys.school && (
+        <label className="block text-[13px] text-muted">
+          School
+          <input className={`${field} mt-1 text-ink`} value={school} onChange={(e) => setSchool(e.target.value)} />
+        </label>
+      )}
+      <Button size="md" className="w-full" disabled={!mum.trim() || !sender.trim()} onClick={save}>
+        Save names
+      </Button>
+      <p className="text-[12px] leading-snug text-muted">Names live on this phone and in the share link, not on Stellar. Share the vault again so others see them.</p>
+    </div>
+  );
+}
+
 export function HelpContent({ onReplay, onStart, onReceive }: { onReplay: () => void; onStart: () => void; onReceive: () => void }) {
   const [copied, setCopied] = useStateW(false);
   return (
@@ -130,6 +170,7 @@ export function HelpContent({ onReplay, onStart, onReceive }: { onReplay: () => 
               sub="Copy a link that opens this vault on another phone."
               trailing={copied ? <Check size={17} className="text-matcha" /> : <Copy size={17} className="text-muted" />}
             />
+            {customVault && <EditNames />}
             <Row onClick={() => openVault("")} title="Back to the demo" sub="Leave this vault. You can open it again from its link." />
           </>
         ) : null}

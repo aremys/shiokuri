@@ -70,12 +70,16 @@ export function StartVault({ onClose }: { onClose: () => void }) {
   const addrs = people.map((f) => f.address.trim());
   const dupes = addrs.some((a, i) => addrs.indexOf(a) !== i);
   const dueUnix = Math.floor(new Date(school.due).getTime() / 1000);
+  // The school lock means nothing if fees can be paid to the receiver or the sender.
+  const schoolClash = school.on && !!school.address.trim() && [mum.address.trim(), me.address].includes(school.address.trim());
+  const mumIsGuardian = addrs.includes(mum.address.trim());
+  const mumIsSender = !!mum.address.trim() && mum.address.trim() === me.address;
 
   const ok = [
     !!me.address && !!me.name.trim(),
-    !!mum.name.trim() && validAddress(mum.address),
-    limitUsd > 0 && (!school.on || (!!school.name.trim() && validAddress(school.address) && dueUnix > Date.now() / 1000 + 8 * 86400)),
-    people.length >= 1 && people.every((f) => f.name.trim() && validAddress(f.address)) && !dupes && threshold >= 1 && threshold <= people.length,
+    !!mum.name.trim() && validAddress(mum.address) && !mumIsSender,
+    limitUsd > 0 && (!school.on || (!!school.name.trim() && validAddress(school.address) && !schoolClash && dueUnix > Date.now() / 1000 + 8 * 86400)),
+    people.length >= 1 && people.every((f) => f.name.trim() && validAddress(f.address)) && !dupes && !mumIsGuardian && threshold >= 1 && threshold <= people.length,
     true,
   ];
 
@@ -83,12 +87,14 @@ export function StartVault({ onClose }: { onClose: () => void }) {
     const names: Record<string, string> = { [me.address]: me.name.trim(), [mum.address.trim()]: mum.name.trim() };
     people.forEach((f) => (names[f.address.trim()] ??= f.name.trim()));
     const keys: Record<string, string> = { mum: mum.address.trim(), sender: me.address };
+    const roles: Book["roles"] = { mum: mum.name.trim(), sender: me.name.trim() };
     if (school.on) {
-      names[school.address.trim()] = school.name.trim();
+      names[school.address.trim()] ??= school.name.trim();
       keys.school = school.address.trim();
+      roles.school = school.name.trim();
     }
     void id;
-    return { keys, names };
+    return { keys, names, roles };
   };
   const shareLink = (id: string) => `${location.origin}${location.pathname}?vault=${id}&book=${encodeBook(book(id))}`;
 
@@ -203,7 +209,10 @@ export function StartVault({ onClose }: { onClose: () => void }) {
                 <Field label="Their name">
                   <input className={input} value={mum.name} onChange={(e) => setMum({ ...mum, name: e.target.value })} placeholder="e.g. Mama Ada" />
                 </Field>
-                <Field label="Their Stellar address" error={!!mum.address && !validAddress(mum.address) && "That isn't a Stellar address. It starts with G or C."}>
+                <Field label="Their Stellar address" error={
+                    (!!mum.address && !validAddress(mum.address) && "That isn't a Stellar address. It starts with G or C.") ||
+                    (mumIsSender && "That's your own wallet. Use the receiver's address, so only they can spend.")
+                  }>
                   <input className={addrInput} value={mum.address} onChange={(e) => setMum({ ...mum, address: e.target.value })} placeholder="C… or G…" />
                 </Field>
                 <div className="mt-4 rounded-[18px] bg-paper p-4 ring-1 ring-line/80">
@@ -255,7 +264,10 @@ export function StartVault({ onClose }: { onClose: () => void }) {
                     <Field label="School's name">
                       <input className={input} value={school.name} onChange={(e) => setSchool({ ...school, name: e.target.value })} placeholder="e.g. Greenfield College" />
                     </Field>
-                    <Field label="School's Stellar address" hint="School fees can only ever be paid here. Changing it later needs two people and 48 hours." error={!!school.address && !validAddress(school.address) && "That isn't a Stellar address."}>
+                    <Field label="School's Stellar address" hint="School fees can only ever be paid here. Changing it later needs two people and 48 hours." error={
+                        (!!school.address && !validAddress(school.address) && "That isn't a Stellar address.") ||
+                        (schoolClash && "Use the school's own address. If it's the receiver's or yours, the fees aren't locked to the school.")
+                      }>
                       <input className={addrInput} value={school.address} onChange={(e) => setSchool({ ...school, address: e.target.value })} placeholder="G…" />
                     </Field>
                     <Field label="When are fees due?" error={dueUnix <= Date.now() / 1000 + 8 * 86400 && "Pick a date more than a week away."}>
@@ -289,6 +301,7 @@ export function StartVault({ onClose }: { onClose: () => void }) {
                   </div>
                 ))}
                 {dupes && <p className="mt-2 text-[13px] text-shu">Each relative needs their own address.</p>}
+                {mumIsGuardian && <p className="mt-2 text-[13px] text-shu">{mum.name || "The receiver"} can't guard their own emergency fund. Pick other relatives.</p>}
                 {family.length < 5 && (
                   <button onClick={() => setFamily([...family, { name: "", address: "" }])} className="mt-3 flex items-center gap-2 px-1 text-[14px] font-semibold text-shu">
                     <Plus size={16} /> Add a relative

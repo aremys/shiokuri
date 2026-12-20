@@ -4,7 +4,7 @@ import { Bot, GraduationCap, HeartHandshake, Plus, Send } from "lucide-react";
 import type { Activity, Payment, VaultState } from "../lib/types";
 import { ngn, usd, ago } from "../lib/format";
 import { label, NAMES } from "../lib/people";
-import { config } from "../lib/config";
+import { config, isLive } from "../lib/config";
 import { Badge, Button, Group, Meter, Row, Section, Ticker, cn } from "../components/ui";
 import { ACTIVITY_ICONS, IconTile } from "../components/icons";
 import { Seal, type SealKind } from "../components/Seal";
@@ -157,7 +157,7 @@ export function Home({
             </button>
           }
         >
-          <ActivityList items={activity.slice(0, 4)} />
+          {isLive ? <PaymentRecord payments={s.payments} limit={4} /> : <ActivityList items={activity.slice(0, 4)} />}
         </Section>
       ) : (
         <Section
