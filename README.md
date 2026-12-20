@@ -8,9 +8,13 @@
 
 ![Shiokuri](docs/screenshots/desktop.png)
 
-| Over the limit | Wrong school wallet | Agent on a leash | 2-of-3 release |
-|---|---|---|---|
-| ![](docs/screenshots/blocked-daily-limit.png) | ![](docs/screenshots/blocked-recipient-locked.png) | ![](docs/screenshots/agent.png) | ![](docs/screenshots/emergency-released.png) |
+| Over the limit | Wrong school wallet | Agent on a leash |
+|---|---|---|
+| ![](docs/screenshots/blocked-daily-limit.png) | ![](docs/screenshots/blocked-recipient-locked.png) | ![](docs/screenshots/agent.png) |
+
+| 2-of-3 release | Fake account change, stopped | Where the money went |
+|---|---|---|
+| ![](docs/screenshots/emergency-released.png) | ![](docs/screenshots/account-change.png) | ![](docs/screenshots/payment-record.png) |
 
 ## The problem
 
@@ -60,7 +64,7 @@ Open **https://shiokuri.vercel.app**, or run it locally:
 cd app && npm install && npm run dev
 ```
 
-Open http://localhost:5173. With no vault configured the app runs in **demo mode**: an in-browser copy of the vault with the same rules, same order of checks and same error codes as the contract (`app/src/lib/demoVault.ts`). The panel on the right walks through five ways to try to break it.
+Open http://localhost:5173. With no vault configured the app runs in **demo mode**: an in-browser copy of the vault with the same rules, same order of checks and same error codes as the contract (`app/src/lib/demoVault.ts`). The panel on the right walks through six ways to try to break it.
 
 ## How money goes in, and who can use it
 
@@ -185,12 +189,14 @@ Agent run (`npm run demo`):
 ## Architecture
 
 ```
-contracts/shiokuri_vault   Soroban contract (Rust, soroban-sdk 30) + 12 unit tests
+contracts/shiokuri_vault   Soroban contract (Rust, soroban-sdk 30) + 24 tests (5 against Blend's real pool)
 app/                       React + Vite + Tailwind, mobile-first
   src/lib/demoVault.ts     same rules in the browser (demo mode)
   src/lib/liveVault.ts     testnet client: simulate → sign → send
   src/lib/passkey.ts       Mum's passkey smart account (Smart Account Kit)
   src/lib/wallet.ts        Varial & other wallets (Stellar Wallets Kit)
+  src/lib/create.ts        "Start a vault": deploys a new vault from the installed Wasm
+  src/lib/walletSetup.ts   test XLM, USDC trustline and faucet, from inside the app
 agent/                     the bill-paying agent and x402 merchants
 scripts/deploy.sh          one-command testnet setup
 ```
@@ -205,17 +211,19 @@ The twist is **who pays**. In plain x402 the agent pays from its own wallet, so 
 
 | Part | Status |
 |---|---|
-| Vault contract: allowance, pots, guardians, agent leash, events | ✅ Done, 12 tests (`cargo test`) |
+| Vault contract: allowance, pots, guardians, agent leash, events | ✅ Done, 24 tests (`cargo test`) |
 | App: all screens, demo mode | ✅ Done |
 | Contract on testnet: deploy, rules, pot payment, agent payments, 2-of-3 release, blocked calls | ✅ Run on testnet, hashes above |
-| App live mode (read state, spend, pay pot, emergency, rules) | 🟡 Written against the contract spec; wallet signing in the browser not yet tested on testnet |
+| Start a vault from the browser (wallet connect, deploy, lock school fees) | ✅ Run on testnet from the public site with a Varial wallet |
+| Add money, and the in-app wallet setup (test XLM, USDC trustline, faucet) | ✅ Built; 🟡 tested in demo mode, not yet end to end on testnet |
+| App live mode for Mum's payments (spend, pay pot, emergency) | 🟡 Same signing path as above; the contract calls themselves are proven by the CLI runs above |
 | Agent + x402-style merchants | ✅ Run on testnet: 2 bills paid and verified on-chain, 2 refused |
 | Mum's fingerprint | ✅ Demo: real device passkey gates every Mum action (tested with Chrome's virtual authenticator: approve, cancel, no-sensor). 🟡 Live: Smart Account Kit wallet + SDF relayer wired with SDF's testnet IDs; run *Set up* then `MUM_ADDRESS=C... ./scripts/deploy-grow.sh` |
 | Naira rate | 🟡 Fixed demo rate (`VITE_NGN_RATE`); a Reflector oracle feed is planned |
 | Funding from other chains (Circle CCTP) | ⏳ Roadmap |
 | Opt-in yield on pots (Blend) | ✅ Contract + 5 tests against Blend's real pool code; app option with risk sheet; ✅ run on testnet against Blend's v2.1 pool, hashes above |
 | Changing a locked account, payment record, request binding | ✅ Contract + 7 tests; app screens; ✅ run on testnet, hashes above |
-| USDC | 🟡 Test asset issued by the deploy script; point `TOKEN` at Circle's testnet USDC to use the real one |
+| USDC | ✅ Vaults made in the app hold Circle's testnet USDC. `deploy.sh` vaults use a test asset it issues |
 
 ## Grow while it waits (opt-in yield via Blend)
 
